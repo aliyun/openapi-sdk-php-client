@@ -94,6 +94,20 @@ class RpcRequest extends Request
         }
         $this->resolveSecurityToken();
         $this->resolveBearerToken();
+        if (isset($this->options['form_params'])) {
+            // Refresh signing fields left in the form by a previous request attempt.
+            foreach (['SignatureMethod', 'SignatureVersion', 'SignatureNonce', 'Timestamp',
+                      'AccessKeyId', 'SignatureType', 'SecurityToken', 'BearerToken'] as $name) {
+                if (!array_key_exists($name, $this->options['form_params'])) {
+                    continue;
+                }
+                if (array_key_exists($name, $this->options['query'])) {
+                    $this->options['form_params'][$name] = $this->options['query'][$name];
+                } else {
+                    unset($this->options['form_params'][$name]);
+                }
+            }
+        }
         $this->options['query']['Signature'] = $this->signature();
     }
 
@@ -149,7 +163,7 @@ class RpcRequest extends Request
     {
         $query       = isset($this->options['query']) ? $this->options['query'] : [];
         $form_params = isset($this->options['form_params']) ? $this->options['form_params'] : [];
-        $parameters  = Arrays::merge([$form_params, $query]);
+        $parameters  = Arrays::merge([$query, $form_params]);
         unset($parameters['Signature']);
 
         return Sign::rpcString($this->method, $parameters);

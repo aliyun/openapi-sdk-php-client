@@ -14,6 +14,9 @@ use AlibabaCloud\Client\Credentials\StsCredential;
 use AlibabaCloud\Client\Exception\ClientException;
 use AlibabaCloud\Client\Credentials\CredentialsInterface;
 use AlibabaCloud\Client\Credentials\BearerTokenCredential;
+use AlibabaCloud\Client\Credentials\AccessKeyCredential;
+use AlibabaCloud\Client\Signature\ShaHmac1Signature;
+use AlibabaCloud\Client\Signature\SignatureInterface;
 
 /**
  * Class RpcRequestTest
@@ -246,6 +249,43 @@ class RpcRequestTest extends TestCase
                 'gAQmuhD1C77I3WEgo4j1k+bFfss=',
             ],
         ];
+    }
+
+    public static function duplicateBusinessParameterCases()
+    {
+        return [
+            ['GET', 'sha256'], ['POST', 'sha256'],
+            ['GET', 'sha1'], ['POST', 'sha1'],
+            ['GET', 'custom'], ['POST', 'custom'],
+        ];
+    }
+
+    /** @dataProvider duplicateBusinessParameterCases */
+    public function testFormBusinessParameterOverridesQueryWhenSigning($httpMethod, $algorithm)
+    {
+        $expected = $httpMethod . '&%2F&Foo%3Dform-value%26OnlyForm%3Dform-only%26OnlyQuery%3Dquery-only';
+        $expectedSignature = $algorithm === 'custom'
+            ? 'custom-signature'
+            : base64_encode(hash_hmac($algorithm, $expected, 'bar&', true));
+        if ($algorithm === 'custom') {
+            $signature = $this->getMockBuilder(SignatureInterface::class)->getMock();
+            $signature->expects(self::once())->method('sign')
+                ->with($expected, 'bar&')->willReturn($expectedSignature);
+            AlibabaCloud::client(new AccessKeyCredential('foo', 'bar'), $signature)->name('duplicate-parameters');
+        } elseif ($algorithm === 'sha1') {
+            AlibabaCloud::client(new AccessKeyCredential('foo', 'bar'), new ShaHmac1Signature())
+                ->name('duplicate-parameters');
+        } else {
+            AlibabaCloud::accessKeyClient('foo', 'bar')->name('duplicate-parameters');
+        }
+        $request = AlibabaCloud::rpc()->client('duplicate-parameters')->method($httpMethod)->options([
+            'query' => ['Foo' => 'query-value', 'OnlyQuery' => 'query-only'],
+            'form_params' => ['Foo' => 'form-value', 'OnlyForm' => 'form-only'],
+        ]);
+        self::assertSame($expected, $request->stringToSign());
+        $method = new ReflectionMethod(RpcRequest::class, 'signature');
+        $method->setAccessible(true);
+        self::assertSame($expectedSignature, $method->invoke($request));
     }
 
     /**

@@ -37,11 +37,25 @@ class SignatureV2Test extends TestCase
             AlibabaCloud::accessKeyClient('test-key', 'test-secret')->name('signing');
         }
         AlibabaCloud::mockResponse(200, [], '{}');
-        $this->rpc($method)->withValue('Unicode-中文 +/~*')->request();
+        $this->rpc($method)->withValue('Unicode-中文 +/~*')->options(['form_params' => [
+            'SignatureMethod' => null, 'SignatureVersion' => 'old-version',
+            'SignatureNonce' => 'old-nonce', 'Timestamp' => 'old-time',
+            'AccessKeyId' => 'old-key', 'SignatureType' => 'old-type',
+            'SecurityToken' => 'old-token', 'BearerToken' => 'old-bearer',
+        ]])->request();
         $message = AlibabaCloud::getHistory()[0]['request'];
         $parameters = $this->parameters($message);
+        parse_str((string)$message->getBody(), $form);
         self::assertSame('HMAC-SHA' . ($sha1 ? '1' : '256'), $parameters['SignatureMethod']);
         self::assertSame('1.0', $parameters['SignatureVersion']);
+        self::assertSame($parameters['SignatureMethod'], $form['SignatureMethod']);
+        self::assertSame($parameters['SignatureNonce'], $form['SignatureNonce']);
+        self::assertSame('test-key', $form['AccessKeyId']);
+        self::assertArrayNotHasKey('SignatureType', $form);
+        self::assertArrayNotHasKey('BearerToken', $form);
+        if (!$sts) {
+            self::assertArrayNotHasKey('SecurityToken', $form);
+        }
         self::assertSame('Unicode-中文 +/~*', $parameters['Value']);
         self::assertSame($sts ? 'token+/=' : null, isset($parameters['SecurityToken']) ? $parameters['SecurityToken'] : null);
         $this->assertRpcSignature($message, 'test-secret', $sha1 ? 'sha1' : 'sha256');
