@@ -3,7 +3,8 @@
 namespace AlibabaCloud\Client\Signature;
 
 /**
- * Class ShaHmac1Signature
+ * SHA1 fallback for Signature V2 only.
+ * SHA1 is less secure; fallback is not recommended.
  *
  * @package   AlibabaCloud\Signature
  */
