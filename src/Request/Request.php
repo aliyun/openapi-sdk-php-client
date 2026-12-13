@@ -44,6 +44,8 @@ abstract class Request implements ArrayAccess
 {
     use DeprecatedTrait;
     use HttpTrait;
+    use \AlibabaCloud\Client\Traits\SignatureVersionTrait;
+    private $signingCredentialHeaders = [];
     use RegionTrait;
     use ClientTrait;
     use AcsTrait;
@@ -309,6 +311,20 @@ abstract class Request implements ArrayAccess
      */
     public function resolveOption()
     {
+        $signatureVersion = $this->getSysSignatureVersion() ?: $this->httpClient()->getSignatureVersion();
+        if ($signatureVersion === 'v3' || $signatureVersion === 'v4') {
+            // Merge before signing: inherited body and headers must be the exact values sent by Guzzle.
+            $this->mergeOptionsIntoClient();
+            $this->cleanQuery();
+            $this->cleanFormParams();
+            $this->resolveHost();
+            $this->options['headers']['User-Agent'] = UserAgent::toString($this->userAgent);
+            $this->signingCredentialHeaders = \AlibabaCloud\Client\Signature\ModernSignature::apply(
+                $this, $signatureVersion, $this->credential(), $this->signingCredentialHeaders
+            );
+            return;
+        }
+
         $this->options['headers']['User-Agent'] = UserAgent::toString($this->userAgent);
 
         $this->cleanQuery();
