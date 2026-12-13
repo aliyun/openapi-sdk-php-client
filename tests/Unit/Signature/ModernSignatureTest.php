@@ -119,6 +119,15 @@ class ModernSignatureTest extends TestCase
         self::assertSame(0, strpos($request->options['headers']['authorization'], 'ACS3-HMAC-SHA256'));
     }
 
+    public function testXmlResponseFormatIsPreserved()
+    {
+        AlibabaCloud::accessKeyClient('fixture-key', 'fixture-secret')->regionId('test-region-1')->asDefaultClient()->setSignatureVersion('v4');
+        $request = AlibabaCloud::rpc()->product('FixtureProduct')->version('2023-01-01')->action('FixtureAction')->host('fixture.example.test');
+        $request->format = 'XML';
+        $request->resolveOption();
+        self::assertSame('application/xml', $request->options['headers']['accept']);
+    }
+
     public function testSuffixAndInvalidConfiguration()
     {
         self::assertSame('test-region-1', ModernSignature::region('fixture.test-region-1.example.test', null, ' EXAMPLE.TEST '));

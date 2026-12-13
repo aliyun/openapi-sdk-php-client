@@ -94,6 +94,9 @@ class ModernSignature
             $value = is_array($value) ? implode(',', $value) : trim($value);
             $headers[$key] = isset($headers[$key]) ? $headers[$key] . ',' . $value : $value;
         }
+        if (!isset($headers['accept'])) {
+            $headers['accept'] = \AlibabaCloud\Client\Accept::create($request->format)->toString();
+        }
         unset($headers['authorization'], $headers['x-acs-content-sm3']);
         $options = &$request->options;
         $bodyRegion = isset($options['form_params']['RegionId']);
