@@ -165,7 +165,7 @@ class ModernSignature
         if ($credential instanceof BearerTokenCredential) {
             $headers['authorization'] = 'Bearer ' . $credential->getBearerToken();
         } else {
-            $suffix = $request->getEndpointSuffix();
+            $suffix = $request->getSysEndpointSuffix();
             $suffix = $suffix === null ? $request->httpClient()->getEndpointSuffix() : $suffix;
             $headers['authorization'] = self::authorization($version, $credential->getAccessKeyId(),
                 $credential->getAccessKeySecret(), str_replace('-', '', substr($headers['x-acs-date'], 0, 10)),

@@ -12,13 +12,15 @@ $request = AlibabaCloud::rpc()
     ->action('DescribeRegions')
     ->host('ecs.cn-hangzhou.aliyuncs.com')
     ->scheme('https');
-$request->setSignatureVersion('v3'); // optional per-request override
+$request->setSysSignatureVersion('v3'); // optional per-request override
 
 $client->setEndpointSuffix('example.test');
-// $request->setEndpointSuffix('example.test') overrides the client setting.
+// $request->setSysEndpointSuffix('example.test') overrides the client setting.
 ```
 
-`setEndpointSuffix()` configures the domain suffix for V4 signing-region inference. The existing request `endpointSuffix()` option is an endpoint-routing rule and retains its original meaning.
+Client `setEndpointSuffix()` and request `setSysEndpointSuffix()` configure the domain suffix for V4 signing-region inference. The existing request `endpointSuffix()` option is an endpoint-routing rule and retains its original meaning.
+
+Request system settings use the `Sys` prefix so the existing `withSignatureVersion()` / `getSignatureVersion()` business parameter methods retain their meaning.
 
 `json`, `form_params`, raw `body` and multipart options are serialized before signing, including options inherited from the client. The resulting bytes, content type and Content-MD5 are passed to Guzzle unchanged. This does not change the old protocol's existing POST parameter placement. No extra signing algorithm parameter or SHA1 fallback is introduced.
 

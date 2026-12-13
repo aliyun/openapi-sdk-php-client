@@ -311,7 +311,7 @@ abstract class Request implements ArrayAccess
      */
     public function resolveOption()
     {
-        $signatureVersion = $this->getSignatureVersion() ?: $this->httpClient()->getSignatureVersion();
+        $signatureVersion = $this->getSysSignatureVersion() ?: $this->httpClient()->getSignatureVersion();
         if ($signatureVersion === 'v3' || $signatureVersion === 'v4') {
             // Merge before signing: inherited body and headers must be the exact values sent by Guzzle.
             $this->mergeOptionsIntoClient();

@@ -26,7 +26,12 @@ use AlibabaCloud\Client\Signature\ShaHmac256WithRsaSignature;
 class Client
 {
     use HttpTrait;
-    use \AlibabaCloud\Client\Traits\SignatureVersionTrait;
+    use \AlibabaCloud\Client\Traits\SignatureVersionTrait {
+        setSysSignatureVersion as setSignatureVersion;
+        getSysSignatureVersion as getSignatureVersion;
+        setSysEndpointSuffix as setEndpointSuffix;
+        getSysEndpointSuffix as getEndpointSuffix;
+    }
     use RegionTrait;
     use ManageTrait;
 

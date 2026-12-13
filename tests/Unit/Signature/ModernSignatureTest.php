@@ -36,7 +36,7 @@ class ModernSignatureTest extends TestCase
         $request->resolveOption();
         self::assertArrayHasKey('Signature', $request->options['query']);
         $client->setSignatureVersion('v4');
-        $request = AlibabaCloud::rpc()->setSignatureVersion('v1')->product('FixtureProduct')->version('2023-01-01')->action('FixtureAction')->host('fixture.example.test');
+        $request = AlibabaCloud::rpc()->setSysSignatureVersion('v1')->product('FixtureProduct')->version('2023-01-01')->action('FixtureAction')->host('fixture.example.test');
         $request->resolveOption();
         self::assertArrayHasKey('Signature', $request->options['query']);
     }
@@ -70,7 +70,7 @@ class ModernSignatureTest extends TestCase
                 $before = $request->options['body'];
                 $request->resolveOption();
                 self::assertSame($before, $request->options['body']);
-                $request->setSignatureVersion($version === 'v4' ? 'v3' : 'v4')->resolveOption();
+                $request->setSysSignatureVersion($version === 'v4' ? 'v3' : 'v4')->resolveOption();
                 self::assertNotFalse(strpos($request->options['headers']['authorization'], $version === 'v4' ? 'ACS3' : 'ACS4'));
             }
         }
@@ -104,6 +104,19 @@ class ModernSignatureTest extends TestCase
         $request->resolveOption();
         self::assertArrayNotHasKey('x-acs-security-token', $request->options['headers']);
         self::assertArrayNotHasKey('x-acs-accesskey-id', $request->options['headers']);
+    }
+
+    public function testSystemVersionDoesNotReplaceTheBusinessGetter()
+    {
+        AlibabaCloud::accessKeyClient('fixture-key', 'fixture-secret')->regionId('test-region-1')->asDefaultClient()->setSignatureVersion('v4');
+        $request = AlibabaCloud::rpc()->product('FixtureProduct')->version('2023-01-01')->action('FixtureAction')->host('fixture.example.test')
+            ->withSignatureVersion('callback-choice')->setSysSignatureVersion('v3');
+        self::assertSame('callback-choice', $request->getSignatureVersion());
+        $request->resolveOption();
+        self::assertSame('callback-choice', $request->getSignatureVersion());
+        self::assertSame('callback-choice', $request->options['query']['SignatureVersion']);
+        self::assertSame('v3', $request->getSysSignatureVersion());
+        self::assertSame(0, strpos($request->options['headers']['authorization'], 'ACS3-HMAC-SHA256'));
     }
 
     public function testSuffixAndInvalidConfiguration()
