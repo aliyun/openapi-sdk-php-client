@@ -46,13 +46,13 @@
     "psr/cache": "^1.0",
     "ext-sockets": "*",
     "drupal/coder": "^8.3",
-    "symfony/dotenv": "^3.4",
+    "symfony/dotenv": "^3.4|^5.4|^6.4",
     "league/climate": "^3.2.4",
     "phpunit/phpunit": "^5.7|^6.6|^7.5|^8.5|^9.5",
     "monolog/monolog": "^1.24",
     "composer/composer": "^2.2",
     "mikey179/vfsstream": "^1.6",
-    "symfony/var-dumper": "^3.4"
+    "symfony/var-dumper": "^3.4|^5.4|^6.4"
   },
   "suggest": {
     "ext-sockets": "To use client-side monitoring"
