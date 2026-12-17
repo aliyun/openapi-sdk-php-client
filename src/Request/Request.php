@@ -339,6 +339,7 @@ abstract class Request implements ArrayAccess
     public function request()
     {
         $this->resolveOption();
+        $this->addProductVersionUserAgent('n');
         $result = $this->response();
 
         if ($this->shouldServerRetry($result)) {
@@ -359,12 +360,43 @@ abstract class Request implements ArrayAccess
     public function requestAsync()
     {
         $this->resolveOption();
+        $this->addProductVersionUserAgent('y');
 
         return self::createClient($this)->requestAsync(
             $this->method,
             (string)$this->uri,
             $this->options
         );
+    }
+
+    protected function sdkProductVersion()
+    {
+        return null;
+    }
+
+    private function addProductVersionUserAgent($async)
+    {
+        $version = $this->sdkProductVersion();
+        if ($version === null) {
+            $type = get_class($this);
+            if ($type === RpcRequest::class || $type === RoaRequest::class) {
+                $version = 'n';
+            } elseif (preg_match('/^AlibabaCloud\\\\[^\\\\]+\\\\V[0-9]{8}\\\\/', $type)) {
+                $version = 'u';
+            } else {
+                return;
+            }
+        } elseif (!is_string($version) || $version === '' || $version === 'n' ||
+            strlen($version) > 128 || !preg_match('/^[^\\p{Cc}]+$/uD', $version)) {
+            $version = 'u';
+        }
+
+        $version = strtr(rawurlencode($version), ['%3A' => ':', '%2F' => '/', '%2B' => '+', '%40' => '@']);
+        $legacy = $this->options['headers']['User-Agent'];
+        $this->options['headers']['User-Agent'] =
+            str_replace(['acua/', 'acuc/'], ['acua%2F', 'acuc%2F'], $legacy) .
+            ' acua/1.0.0 (l=PHP/' . PHP_VERSION . ';d=openapi-core@' . AlibabaCloud::VERSION .
+            ';sg=1;ac=' . $async . ';pv=' . $version . ')';
     }
 
     /**
