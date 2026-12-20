@@ -15,71 +15,62 @@ use AlibabaCloud\Client\Tests\Mock\Services\Nlp\NlpRequest;
  */
 class RoaRequestTest extends TestCase
 {
-    /**
-     * @throws ClientException
-     */
+    const CLIENT_NAME = 'feature-common-roa-client';
+
     public function testRoa()
     {
-        // Setup
-        $clusterId = \time();
+        AlibabaCloud::accessKeyClient('fixture-key', 'fixture-secret')
+            ->regionId('cn-hangzhou')
+            ->name(self::CLIENT_NAME);
+        AlibabaCloud::mockResponse(200, [], ['services' => ['fixture-service']]);
 
-        // Test
         try {
-            AlibabaCloud::accessKeyClient(
-                getenv('ACCESS_KEY_ID'),
-                getenv('ACCESS_KEY_SECRET')
-            )->asDefaultClient()->regionId('cn-hangzhou');
-
             $result = AlibabaCloud::roa()
+                ->client(self::CLIENT_NAME)
+                ->host('cs.example.test')
                 ->pathPattern('/clusters/[ClusterId]/services')
                 ->method('GET')
                 ->product('CS')
                 ->version('2015-12-15')
                 ->action('DescribeClusterServices')
-                ->pathParameter('ClusterId', $clusterId)
-                ->connectTimeout(25)
-                ->timeout(30)
+                ->pathParameter('ClusterId', 'fixture-cluster')
                 ->request();
 
-            self::assertNotEmpty($result->toArray());
-        } catch (ServerException $e) {
-            self::assertEquals(
-                "cluster ($clusterId) not found in our records",
-                $e->getErrorMessage()
-            );
+            $sent = AlibabaCloud::getMock()->getLastRequest();
+            self::assertSame('GET', $sent->getMethod());
+            self::assertSame('/clusters/fixture-cluster/services', $sent->getUri()->getPath());
+            self::assertSame(['fixture-service'], $result['services']);
+        } finally {
+            AlibabaCloud::cancelMock();
+            AlibabaCloud::del(self::CLIENT_NAME);
         }
     }
 
-    /**
-     * @throws ClientException
-     * @throws ServerException
-     */
     public function testRoaContent()
     {
-        $this->expectException(ServerException::class);
-        $reg = '/InvalidAction.NotFound: Specified api is not found, please check your url and method./';
-        if (method_exists($this, 'expectExceptionMessageMatches')) {
-            $this->expectExceptionMessageMatches($reg);
-        } elseif (method_exists($this, 'expectExceptionMessageRegExp')) {
-            $this->expectExceptionMessageRegExp($reg);
+        AlibabaCloud::accessKeyClient('fixture-key', 'fixture-secret')
+            ->regionId('cn-shanghai')
+            ->name(self::CLIENT_NAME);
+        AlibabaCloud::mockResponse(200, [], ['data' => [['word' => 'fixture']]]);
+
+        try {
+            $body = ['lang' => 'ZH', 'text' => '签名测试'];
+            $result = (new NlpRequest())
+                ->client(self::CLIENT_NAME)
+                ->host('nlp.example.test')
+                ->pathParameter('Domain', 'general')
+                ->jsonBody($body)
+                ->request();
+
+            $sent = AlibabaCloud::getMock()->getLastRequest();
+            self::assertSame('POST', $sent->getMethod());
+            self::assertSame('/nlp/api/wordsegment/general', $sent->getUri()->getPath());
+            self::assertSame($body, json_decode((string)$sent->getBody(), true));
+            self::assertSame('fixture', $result['data'][0]['word']);
+        } finally {
+            AlibabaCloud::cancelMock();
+            AlibabaCloud::del(self::CLIENT_NAME);
         }
-        AlibabaCloud::accessKeyClient(
-            \getenv('ACCESS_KEY_ID'),
-            \getenv('ACCESS_KEY_SECRET')
-        )->name('content')->regionId('cn-shanghai');
-
-        $request = new NlpRequest();
-        $request->pathParameter('Domain', 'general');
-        $request->jsonBody([
-            'lang' => 'ZH',
-            'text' => 'Iphone专用数据线'
-        ]);
-
-        $result = $request->client('content')
-            ->connectTimeout(25)
-            ->timeout(30)
-            ->request();
-        self::assertEquals('Iphone', $result['data'][0]['word']);
     }
 
     /**

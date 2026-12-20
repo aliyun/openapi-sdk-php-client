@@ -2,148 +2,113 @@
 
 namespace AlibabaCloud\Client\Tests\Feature\Request;
 
-use PHPUnit\Framework\TestCase;
 use AlibabaCloud\Client\AlibabaCloud;
 use AlibabaCloud\Client\Exception\ServerException;
-use AlibabaCloud\Client\Exception\ClientException;
 use AlibabaCloud\Client\Tests\Mock\Services\CS\DescribeClusterServicesRequest;
+use PHPUnit\Framework\TestCase;
 
-/**
- * Class RequestTest
- *
- * @package   AlibabaCloud\Client\Tests\Feature\Request
- */
 class RequestTest extends TestCase
 {
-    /**
-     * @before
-     * @throws ClientException
-     */
+    const CLIENT_NAME = 'feature-roa-client';
+    const BEARER_CLIENT_NAME = 'feature-roa-bearer-client';
+
+    /** @before */
     protected function initialize()
     {
-        parent::setUp();
-        AlibabaCloud::accessKeyClient(
-            \getenv('ACCESS_KEY_ID'),
-            \getenv('ACCESS_KEY_SECRET')
-        )->asDefaultClient()->regionId(\AlibabaCloud\Client\env('REGION_ID', 'cn-hangzhou'));
+        AlibabaCloud::accessKeyClient('fixture-key', 'fixture-secret')
+            ->regionId('cn-hangzhou')
+            ->name(self::CLIENT_NAME);
     }
 
-    /**
-     * @throws ClientException
-     */
+    /** @after */
+    protected function finalize()
+    {
+        AlibabaCloud::cancelMock();
+        AlibabaCloud::del(self::CLIENT_NAME);
+    }
+
     public function testConstruct()
     {
-        
-        // Setup
-        $request = new DescribeClusterServicesRequest();
-        $clusterId = \time();
-        $request->withClusterId($clusterId);
+        AlibabaCloud::mockResponse(200, [], ['RequestId' => 'fixture-request']);
 
-        // Test
-        try {
-            $request->connectTimeout(25)
-                ->timeout(30)
-                ->request();
-        } catch (ServerException $e) {
-            // Assert
-            self::assertEquals('ErrorClusterNotFound', $e->getErrorCode());
-        }
+        $result = (new DescribeClusterServicesRequest(['query' => ['PageSize' => 10]]))
+            ->client(self::CLIENT_NAME)
+            ->host('cs.example.test')
+            ->withClusterId('fixture-cluster')
+            ->request();
+
+        $sent = AlibabaCloud::getMock()->getLastRequest();
+        self::assertSame('GET', $sent->getMethod());
+        self::assertSame('/clusters/fixture-cluster/services', $sent->getUri()->getPath());
+        parse_str($sent->getUri()->getQuery(), $query);
+        self::assertSame('10', $query['PageSize']);
+        self::assertSame('fixture-request', $result['RequestId']);
     }
 
-    /**
-     * @throws ClientException
-     */
     public function testWithBearerTokenCredential()
     {
-        
-        // Setup
-        $regionId = 'cn-hangzhou';
-        $bearerToken = 'BEARER_TOKEN';
-        AlibabaCloud::bearerTokenClient($bearerToken)
-            ->name('BEARER_TOKEN')
-            ->regionId($regionId);
+        AlibabaCloud::bearerTokenClient('fixture-bearer-token')
+            ->name(self::BEARER_CLIENT_NAME)
+            ->regionId('cn-hangzhou');
+        AlibabaCloud::mockResponse(200, [], ['RequestId' => 'fixture-request']);
 
-        // Test
         try {
             (new DescribeClusterServicesRequest())
-                ->client('BEARER_TOKEN')
-                ->withClusterId(\time())
-                ->connectTimeout(25)
-                ->timeout(50)
+                ->client(self::BEARER_CLIENT_NAME)
+                ->host('cs.example.test')
+                ->withClusterId('fixture-cluster')
                 ->request();
-        } catch (ServerException $e) {
-            // Assert
-            static::assertEquals('UnsupportedSignatureType', $e->getErrorCode());
+
+            $sent = AlibabaCloud::getMock()->getLastRequest();
+            self::assertSame('fixture-bearer-token', $sent->getHeaderLine('x-acs-bearer-token'));
+            self::assertSame('BEARERTOKEN', $sent->getHeaderLine('x-acs-signature-type'));
+        } finally {
+            AlibabaCloud::del(self::BEARER_CLIENT_NAME);
         }
     }
 
-    /**
-     * @throws ClientException
-     */
     public function testInvalidUrl()
     {
-        
-        // Setup
-        $regionId = 'cn-hangzhou';
-        $accessKeyId = \getenv('ACCESS_KEY_ID');
-        $accessKeySecret = \getenv('ACCESS_KEY_SECRET');
-        AlibabaCloud::accessKeyClient($accessKeyId, $accessKeySecret)
-            ->regionId($regionId)
-            ->name(__METHOD__);
+        AlibabaCloud::mockResponse(404, [], [
+            'Code' => 'InvalidAction.NotFound',
+            'Message' => 'Specified API is not found.',
+            'RequestId' => 'fixture-not-found',
+        ]);
+        $this->expectException(ServerException::class);
+        $this->expectExceptionMessage('InvalidAction.NotFound: Specified API is not found.');
 
-        // Test
-        try {
-            (new DescribeClusterServicesRequest())
-                ->connectTimeout(25)
-                ->timeout(30)
-                ->client(__METHOD__)
-                ->withClusterId(\time())
-                ->request();
-        } catch (ServerException $e) {
-            // Assert
-            self::assertEquals('ErrorClusterNotFound', $e->getErrorCode());
-        }
+        (new DescribeClusterServicesRequest())
+            ->client(self::CLIENT_NAME)
+            ->host('cs.example.test')
+            ->pathPattern('/missing/[ClusterId]')
+            ->withClusterId('fixture-cluster')
+            ->request();
     }
 
-    /**
-     * @throws ClientException
-     */
     public function testROA()
     {
-        
-        // Setup
-        $request = new DescribeClusterServicesRequest();
-        $request->withClusterId(\time());
+        AlibabaCloud::mockResponse(200, [], ['RequestId' => 'fixture-request']);
 
-        // Test
-        try {
-            $request->connectTimeout(25)
-                ->timeout(30)
-                ->request();
-            // Assert
-        } catch (ServerException $exception) {
-            // Assert
-            static::assertEquals('ErrorClusterNotFound', $exception->getErrorCode());
-        }
+        (new DescribeClusterServicesRequest())
+            ->client(self::CLIENT_NAME)
+            ->scheme('https')
+            ->host('cs.example.test')
+            ->withClusterId('fixture-cluster')
+            ->request();
+
+        $sent = AlibabaCloud::getMock()->getLastRequest();
+        self::assertSame('https', $sent->getUri()->getScheme());
+        self::assertSame('cs.example.test', $sent->getUri()->getHost());
+        self::assertSame('2015-12-15', $sent->getHeaderLine('x-acs-version'));
+        self::assertSame(0, strpos($sent->getHeaderLine('Authorization'), 'acs fixture-key:'));
     }
 
-    /**
-     * @throws ClientException
-     */
     public function testAccept()
     {
-        
-        // Setup
-        $roa = AlibabaCloud::roa();
-        $rpc = AlibabaCloud::rpc();
+        $roa = AlibabaCloud::roa()->accept('accept');
+        $rpc = AlibabaCloud::rpc()->accept('accept');
 
-        // Test
-        $roa->accept('accept');
-        $rpc->accept('accept');
-
-        // Assert
-        self::assertEquals('accept', $roa->options['headers']['Accept']);
-        self::assertEquals('accept', $rpc->options['headers']['Accept']);
+        self::assertSame('accept', $roa->options['headers']['Accept']);
+        self::assertSame('accept', $rpc->options['headers']['Accept']);
     }
-
 }
