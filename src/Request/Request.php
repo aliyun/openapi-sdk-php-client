@@ -46,6 +46,7 @@ abstract class Request implements ArrayAccess
     use HttpTrait;
     use \AlibabaCloud\Client\Traits\SignatureVersionTrait;
     private $signingCredentialHeaders = [];
+    private $useSignedQuery = false;
     use RegionTrait;
     use ClientTrait;
     use AcsTrait;
@@ -312,7 +313,8 @@ abstract class Request implements ArrayAccess
     public function resolveOption()
     {
         $signatureVersion = $this->getSysSignatureVersion() ?: $this->httpClient()->getSignatureVersion();
-        if ($signatureVersion === 'v3' || $signatureVersion === 'v4') {
+        $this->useSignedQuery = $signatureVersion === 'v3' || $signatureVersion === 'v4';
+        if ($this->useSignedQuery) {
             // Merge before signing: inherited body and headers must be the exact values sent by Guzzle.
             $this->mergeOptionsIntoClient();
             $this->cleanQuery();
@@ -379,8 +381,19 @@ abstract class Request implements ArrayAccess
         return self::createClient($this)->requestAsync(
             $this->method,
             (string)$this->uri,
-            $this->options
+            $this->transportOptions()
         );
+    }
+
+    private function transportOptions()
+    {
+        $options = $this->options;
+        if ($this->useSignedQuery) {
+            // Guzzle replaces the URI query when given a query option. Keep the
+            // original parameters for retries and send the signed URI as-is.
+            unset($options['query']);
+        }
+        return $options;
     }
 
     /**
@@ -427,7 +440,7 @@ abstract class Request implements ArrayAccess
             return self::createClient($this)->request(
                 $this->method,
                 (string)$this->uri,
-                $this->options
+                $this->transportOptions()
             );
         } catch (GuzzleException $exception) {
             if ($this->shouldClientRetry($exception)) {

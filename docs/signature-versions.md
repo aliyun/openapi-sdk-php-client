@@ -14,11 +14,11 @@ $request = AlibabaCloud::rpc()
     ->scheme('https');
 $request->setSysSignatureVersion('v3'); // optional per-request override
 
-$client->setEndpointSuffix('example.test');
+$client->setSignatureEndpointSuffix('example.test');
 // $request->setSysEndpointSuffix('example.test') overrides the client setting.
 ```
 
-Client `setEndpointSuffix()` and request `setSysEndpointSuffix()` configure the domain suffix for V4 signing-region inference. The existing request `endpointSuffix()` option is an endpoint-routing rule and retains its original meaning.
+Client `setSignatureEndpointSuffix()` and request `setSysEndpointSuffix()` configure the domain suffix for V4 signing-region inference. The existing request `endpointSuffix()` option is an endpoint-routing rule and retains its original meaning.
 
 Request system settings use the `Sys` prefix so the existing `withSignatureVersion()` / `getSignatureVersion()` business parameter methods retain their meaning.
 

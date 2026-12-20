@@ -6,6 +6,7 @@ use AlibabaCloud\Client\Credentials\BearerTokenCredential;
 use AlibabaCloud\Client\Credentials\StsCredential;
 use AlibabaCloud\Client\Request\RpcRequest;
 use AlibabaCloud\Client\Request\RoaRequest;
+use AlibabaCloud\Client\Support\Arrays;
 use AlibabaCloud\Client\Support\Sign;
 
 /** Opt-in ACS3/ACS4 HMAC-SHA256 signing. Legacy SignatureInterface implementations remain unchanged. */
@@ -108,13 +109,16 @@ class ModernSignature
             $headers['content-type'] = isset($headers['content-type']) ? $headers['content-type'] : 'application/json';
             unset($options['json']);
         } elseif (isset($options['form_params']) && !isset($options['body'])) {
+            $params = $request instanceof RoaRequest
+                ? Arrays::merge([$request->data, $options['form_params']])
+                : $options['form_params'];
             if (isset($headers['content-type']) && stripos($headers['content-type'], 'application/json') !== false) {
-                $options['body'] = json_encode($options['form_params']);
+                $options['body'] = json_encode($params);
                 if ($options['body'] === false) {
                     throw new \InvalidArgumentException('Unable to encode JSON body');
                 }
             } else {
-                $options['body'] = http_build_query($options['form_params'], '', '&', PHP_QUERY_RFC3986);
+                $options['body'] = http_build_query($params, '', '&', PHP_QUERY_RFC3986);
                 $headers['content-type'] = 'application/x-www-form-urlencoded';
             }
         }
@@ -169,7 +173,7 @@ class ModernSignature
             $headers['authorization'] = 'Bearer ' . $credential->getBearerToken();
         } else {
             $suffix = $request->getSysEndpointSuffix();
-            $suffix = $suffix === null ? $request->httpClient()->getEndpointSuffix() : $suffix;
+            $suffix = $suffix === null ? $request->httpClient()->getSignatureEndpointSuffix() : $suffix;
             $headers['authorization'] = self::authorization($version, $credential->getAccessKeyId(),
                 $credential->getAccessKeySecret(), str_replace('-', '', substr($headers['x-acs-date'], 0, 10)),
                 self::region($headers['host'], $region, $suffix), $request->product, $signed, $canonical);

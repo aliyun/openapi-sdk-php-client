@@ -6,6 +6,7 @@ use AlibabaCloud\Client\Signature\ModernSignature;
 use AlibabaCloud\Client\Signature\ShaHmac1Signature;
 use AlibabaCloud\Client\Credentials\AccessKeyCredential;
 use AlibabaCloud\Client\Clients\Client;
+use AlibabaCloud\Client\Tests\Mock\Clients\LegacyEndpointSuffixClient;
 use PHPUnit\Framework\TestCase;
 
 class ModernSignatureTest extends TestCase
@@ -46,7 +47,7 @@ class ModernSignatureTest extends TestCase
         foreach (['v3', 'v4'] as $version) {
             foreach (['rpc', 'roa'] as $style) {
                 $client = AlibabaCloud::accessKeyClient('fixture-key', 'fixture-secret')->regionId('test-region-1')->asDefaultClient();
-                $client->setSignatureVersion($version)->setEndpointSuffix('example.test');
+                $client->setSignatureVersion($version)->setSignatureEndpointSuffix('example.test');
                 $request = $style === 'rpc' ? AlibabaCloud::rpc() : AlibabaCloud::roa();
                 $request->product('FixtureProduct')->version('2023-01-01')->action('FixtureAction')->host('fixture.test-region-1.example.test')->method('POST');
                 if ($style === 'roa') {
@@ -135,5 +136,93 @@ class ModernSignatureTest extends TestCase
         self::assertSame('center', ModernSignature::region('unknown.example.invalid', null, 'example.test'));
         $this->expectException(\InvalidArgumentException::class);
         AlibabaCloud::accessKeyClient('fixture-key', 'fixture-secret')->setSignatureVersion('v2');
+    }
+
+    public function testLegacyClientSubclassCanStillSetItsOwnEndpointSuffix()
+    {
+        self::assertFalse(method_exists(Client::class, 'setEndpointSuffix'));
+        $class = PHP_VERSION_ID >= 70000 ? LegacyEndpointSuffixClient::class : Client::class;
+        $client = new $class(new AccessKeyCredential('fixture-key', 'fixture-secret'), new ShaHmac1Signature());
+        if (PHP_VERSION_ID >= 70000) {
+            self::assertSame($client, $client->setEndpointSuffix('routing.example.test'));
+            self::assertSame('routing.example.test', $client->legacySuffix);
+        }
+        $client->setSignatureEndpointSuffix('signing.example.test')->regionId('test-region-1')->name(__METHOD__);
+        AlibabaCloud::mockResponse(200, [], ['RequestId' => 'fixture-request']);
+        try {
+            $result = AlibabaCloud::rpc()->client(__METHOD__)->product('FixtureProduct')
+                ->version('2023-01-01')->action('FixtureAction')->host('fixture.example.test')->request();
+            parse_str(AlibabaCloud::getMock()->getLastRequest()->getUri()->getQuery(), $query);
+            self::assertSame('fixture-request', $result['RequestId']);
+            self::assertArrayHasKey('Signature', $query);
+            self::assertSame('signing.example.test', $client->getSignatureEndpointSuffix());
+        } finally {
+            AlibabaCloud::cancelMock();
+            AlibabaCloud::del(__METHOD__);
+        }
+    }
+
+    public function testSignedRpcQueryIsSentVerbatimOnSyncAndAsyncRequests()
+    {
+        $client = AlibabaCloud::accessKeyClient('fixture-key', 'fixture-secret')->regionId('test-region-1')
+            ->options(['query' => ['Inherited' => false]])->name(__METHOD__);
+        AlibabaCloud::mockResponse();
+        AlibabaCloud::mockResponse();
+        AlibabaCloud::mockResponse();
+        AlibabaCloud::mockResponse();
+        try {
+            foreach (['v3', 'v4'] as $version) {
+                $client->setSignatureVersion($version);
+                $request = AlibabaCloud::rpc()->client(__METHOD__)->product('FixtureProduct')
+                    ->version('2023-01-01')->action('FixtureAction')->host('fixture.example.test')
+                    ->options(['query' => ['Enabled' => true, 'Marker' => 'a + b']]);
+                $expected = 'Enabled=true&Inherited=false&Marker=a%20%2B%20b&RegionId=test-region-1';
+
+                $request->request();
+                self::assertSame($expected, AlibabaCloud::getMock()->getLastRequest()->getUri()->getQuery());
+
+                $request->requestAsync()->wait();
+                self::assertSame($expected, AlibabaCloud::getMock()->getLastRequest()->getUri()->getQuery());
+            }
+        } finally {
+            AlibabaCloud::cancelMock();
+            AlibabaCloud::del(__METHOD__);
+        }
+    }
+
+    public function testRoaMergesOriginalDataBeforeEncodingAndSigningTheBody()
+    {
+        $client = AlibabaCloud::accessKeyClient('fixture-key', 'fixture-secret')->regionId('test-region-1')
+            ->options(['form_params' => ['inherited' => 'client']])->name(__METHOD__);
+        for ($i = 0; $i < 4; $i++) {
+            AlibabaCloud::mockResponse();
+        }
+        try {
+            foreach (['v3', 'v4'] as $version) {
+                $client->setSignatureVersion($version);
+                foreach (['application/json', 'application/x-www-form-urlencoded'] as $contentType) {
+                    $request = AlibabaCloud::roa()->client(__METHOD__)->method('POST')->pathPattern('/fixtures')
+                        ->product('FixtureProduct')->version('2023-01-01')->action('FixtureAction')
+                        ->host('fixture.example.test')->contentType($contentType)
+                        ->options(['form_params' => ['mode' => 'current']]);
+                    $request->data = ['mode' => 'old', 'name' => 'existing-name', 'inherited' => 'old'];
+                    $request->request();
+
+                    $sent = AlibabaCloud::getMock()->getLastRequest();
+                    $body = (string)$sent->getBody();
+                    if ($contentType === 'application/json') {
+                        $params = json_decode($body, true);
+                    } else {
+                        parse_str($body, $params);
+                    }
+                    self::assertSame(['mode' => 'current', 'name' => 'existing-name', 'inherited' => 'client'], $params);
+                    self::assertSame(hash('sha256', $body), $sent->getHeaderLine('x-acs-content-sha256'));
+                    self::assertSame(base64_encode(md5($body, true)), $sent->getHeaderLine('Content-MD5'));
+                }
+            }
+        } finally {
+            AlibabaCloud::cancelMock();
+            AlibabaCloud::del(__METHOD__);
+        }
     }
 }

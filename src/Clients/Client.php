@@ -29,8 +29,8 @@ class Client
     use \AlibabaCloud\Client\Traits\SignatureVersionTrait {
         setSysSignatureVersion as setSignatureVersion;
         getSysSignatureVersion as getSignatureVersion;
-        setSysEndpointSuffix as setEndpointSuffix;
-        getSysEndpointSuffix as getEndpointSuffix;
+        setSysEndpointSuffix as setSignatureEndpointSuffix;
+        getSysEndpointSuffix as getSignatureEndpointSuffix;
     }
     use RegionTrait;
     use ManageTrait;
