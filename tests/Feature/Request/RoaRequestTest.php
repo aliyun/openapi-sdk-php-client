@@ -4,8 +4,6 @@ namespace AlibabaCloud\Client\Tests\Feature\Request;
 
 use PHPUnit\Framework\TestCase;
 use AlibabaCloud\Client\AlibabaCloud;
-use AlibabaCloud\Client\Exception\ServerException;
-use AlibabaCloud\Client\Exception\ClientException;
 use AlibabaCloud\Client\Tests\Mock\Services\Nlp\NlpRequest;
 
 /**
@@ -73,44 +71,47 @@ class RoaRequestTest extends TestCase
         }
     }
 
-    /**
-     * @throws ClientException
-     * @throws ServerException
-     */
     public function testSearchImage()
     {
-        AlibabaCloud::accessKeyClient(
-            \getenv('ACCESS_KEY_ID'),
-            \getenv('ACCESS_KEY_SECRET')
-        )->regionId('cn-shanghai')->name('im');
-
-        $request = AlibabaCloud::roa()
-            ->connectTimeout(40)
-            ->timeout(50)
-            ->client('im')
-            ->product('ImageSearch')
-            ->version('2019-03-25')
-            ->method('POST')
-            ->action('SearchImage')
-            ->pathPattern('/v2/image/search')
-            ->accept('application/json')
-            ->contentType('application/x-www-form-urlencoded; charset=UTF-8');
-
-        $content = file_get_contents(__DIR__ . '/ImageSearch.jpg');
+        AlibabaCloud::accessKeyClient('fixture-key', 'fixture-secret')
+            ->regionId('cn-shanghai')
+            ->name(self::CLIENT_NAME);
+        $actions = [['PicName' => 'fixture.jpg']];
+        AlibabaCloud::mockResponse(200, [], ['Actions' => $actions]);
 
         try {
-            $result = $request->options([
-                'form_params' => [
-                    'InstanceName' => getenv('IMAGE_SEARCH_INSTANCE_NAME'),
-                    'PicContent'   => base64_encode($content),
-                    'Start'        => 0,
-                    'Num'          => 10
-                ]
-            ])
+            $content = file_get_contents(__DIR__ . '/ImageSearch.jpg');
+            $result = AlibabaCloud::roa()
+                ->client(self::CLIENT_NAME)
+                ->host('imagesearch.example.test')
+                ->product('ImageSearch')
+                ->version('2019-03-25')
+                ->method('POST')
+                ->action('SearchImage')
+                ->pathPattern('/v2/image/search')
+                ->accept('application/json')
+                ->contentType('application/x-www-form-urlencoded; charset=UTF-8')
+                ->options(['form_params' => [
+                    'InstanceName' => 'fixture-instance',
+                    'PicContent' => base64_encode($content),
+                    'Start' => 0,
+                    'Num' => 10,
+                ]])
                 ->request();
-            self::assertArrayHasKey('Actions', $result);
-        } catch (ServerException $e) {
-            self::assertEquals(400, $e->getCode());
+
+            $sent = AlibabaCloud::getMock()->getLastRequest();
+            parse_str((string)$sent->getBody(), $form);
+            self::assertSame('POST', $sent->getMethod());
+            self::assertSame('/v2/image/search', $sent->getUri()->getPath());
+            self::assertSame('application/x-www-form-urlencoded; charset=UTF-8', $sent->getHeaderLine('Content-Type'));
+            self::assertSame('fixture-instance', $form['InstanceName']);
+            self::assertSame('0', $form['Start']);
+            self::assertSame('10', $form['Num']);
+            self::assertSame($content, base64_decode($form['PicContent'], true));
+            self::assertSame($actions, $result['Actions']);
+        } finally {
+            AlibabaCloud::cancelMock();
+            AlibabaCloud::del(self::CLIENT_NAME);
         }
     }
 }
