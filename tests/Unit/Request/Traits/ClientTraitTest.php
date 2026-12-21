@@ -214,8 +214,8 @@ class ClientTraitTest extends TestCase
                         ]);
 
         AlibabaCloud::accessKeyClient(
-            \getenv('ACCESS_KEY_ID'),
-            \getenv('ACCESS_KEY_SECRET')
+            'fixture-ACCESS_KEY_ID',
+            'fixture-ACCESS_KEY_SECRET'
         )->asDefaultClient()->regionId('cn-hangzhou');
 
         try {

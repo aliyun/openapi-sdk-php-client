@@ -146,8 +146,8 @@ class EndpointTraitTest extends TestCase
             $this->expectExceptionMessageRegExp($reg);
         }
         // Setup
-        $accessKeyId     = \getenv('ACCESS_KEY_ID');
-        $accessKeySecret = \getenv('ACCESS_KEY_SECRET');
+        $accessKeyId     = 'fixture-ACCESS_KEY_ID';
+        $accessKeySecret = 'fixture-ACCESS_KEY_SECRET';
         AlibabaCloud::mockResponse(
             400,
             [],
