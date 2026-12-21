@@ -47,7 +47,7 @@ class ModernSignatureTest extends TestCase
         foreach (['v3', 'v4'] as $version) {
             foreach (['rpc', 'roa'] as $style) {
                 $client = AlibabaCloud::accessKeyClient('fixture-key', 'fixture-secret')->regionId('test-region-1')->asDefaultClient();
-                $client->setSignatureVersion($version)->setSignatureEndpointSuffix('example.test');
+                $client->setSignatureVersion($version)->setSysEndpointSuffix('example.test');
                 $request = $style === 'rpc' ? AlibabaCloud::rpc() : AlibabaCloud::roa();
                 $request->product('FixtureProduct')->version('2023-01-01')->action('FixtureAction')->host('fixture.test-region-1.example.test')->method('POST');
                 if ($style === 'roa') {
@@ -147,7 +147,7 @@ class ModernSignatureTest extends TestCase
             self::assertSame($client, $client->setEndpointSuffix('routing.example.test'));
             self::assertSame('routing.example.test', $client->legacySuffix);
         }
-        $client->setSignatureEndpointSuffix('signing.example.test')->regionId('test-region-1')->name(__METHOD__);
+        $client->setSysEndpointSuffix('system.example.test')->regionId('test-region-1')->name(__METHOD__);
         AlibabaCloud::mockResponse(200, [], ['RequestId' => 'fixture-request']);
         try {
             $result = AlibabaCloud::rpc()->client(__METHOD__)->product('FixtureProduct')
@@ -155,7 +155,7 @@ class ModernSignatureTest extends TestCase
             parse_str(AlibabaCloud::getMock()->getLastRequest()->getUri()->getQuery(), $query);
             self::assertSame('fixture-request', $result['RequestId']);
             self::assertArrayHasKey('Signature', $query);
-            self::assertSame('signing.example.test', $client->getSignatureEndpointSuffix());
+            self::assertSame('system.example.test', $client->getSysEndpointSuffix());
         } finally {
             AlibabaCloud::cancelMock();
             AlibabaCloud::del(__METHOD__);

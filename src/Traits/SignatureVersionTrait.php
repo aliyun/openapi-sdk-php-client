@@ -5,7 +5,7 @@ namespace AlibabaCloud\Client\Traits;
 trait SignatureVersionTrait
 {
     private $signatureVersion;
-    private $signatureEndpointSuffix;
+    private $sysEndpointSuffix;
 
     public function setSysSignatureVersion($version)
     {
@@ -23,12 +23,12 @@ trait SignatureVersionTrait
 
     public function setSysEndpointSuffix($suffix)
     {
-        $this->signatureEndpointSuffix = $suffix;
+        $this->sysEndpointSuffix = $suffix;
         return $this;
     }
 
     public function getSysEndpointSuffix()
     {
-        return $this->signatureEndpointSuffix;
+        return $this->sysEndpointSuffix;
     }
 }

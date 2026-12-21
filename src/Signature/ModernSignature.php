@@ -173,7 +173,7 @@ class ModernSignature
             $headers['authorization'] = 'Bearer ' . $credential->getBearerToken();
         } else {
             $suffix = $request->getSysEndpointSuffix();
-            $suffix = $suffix === null ? $request->httpClient()->getSignatureEndpointSuffix() : $suffix;
+            $suffix = $suffix === null ? $request->httpClient()->getSysEndpointSuffix() : $suffix;
             $headers['authorization'] = self::authorization($version, $credential->getAccessKeyId(),
                 $credential->getAccessKeySecret(), str_replace('-', '', substr($headers['x-acs-date'], 0, 10)),
                 self::region($headers['host'], $region, $suffix), $request->product, $signed, $canonical);

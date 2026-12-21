@@ -14,11 +14,11 @@ $request = AlibabaCloud::rpc()
     ->scheme('https');
 $request->setSysSignatureVersion('v3'); // optional per-request override
 
-$client->setSignatureEndpointSuffix('example.test');
+$client->setSysEndpointSuffix('example.test');
 // $request->setSysEndpointSuffix('example.test') overrides the client setting.
 ```
 
-Client `setSignatureEndpointSuffix()` and request `setSysEndpointSuffix()` configure the domain suffix for V4 signing-region inference. The existing request `endpointSuffix()` option is an endpoint-routing rule and retains its original meaning.
+Both clients and requests expose the system endpoint suffix through `setSysEndpointSuffix()` and `getSysEndpointSuffix()`. The request setting takes precedence over the client setting. The existing request `endpointSuffix()` option is an endpoint-routing rule and retains its original meaning.
 
 Request system settings use the `Sys` prefix so the existing `withSignatureVersion()` / `getSignatureVersion()` business parameter methods retain their meaning.
 
@@ -26,7 +26,7 @@ Request system settings use the `Sys` prefix so the existing `withSignatureVersi
 
 Both versions use HMAC-SHA256. V4 derives a signing key for the UTC date, signing region and **case-sensitive product code**. Explicitly selecting a version does not enable automatic fallback. The existing default RPC/ROA protocol and existing legacy signer configuration remain unchanged.
 
-The request setting takes precedence over the client setting. V4 uses the configured region when present; otherwise it infers the region from the endpoint and uses `center` when the endpoint has no regional component. `EndpointSuffix` only supplies the suffix for signing-region inference; it does not change endpoint resolution. Unset or blank suffix settings fall back to `ALIBABA_CLOUD_ENDPOINT_SUFFIX`, then `aliyuncs.com` (the public `aliyuncs.alibaba` suffix is also recognized). Use only the suffix appropriate for your environment.
+V4 uses the configured region when present. Otherwise it uses the system endpoint suffix to infer the region from the endpoint, with `center` as the fallback when there is no regional component. Unset or blank suffix settings fall back to `ALIBABA_CLOUD_ENDPOINT_SUFFIX`, then `aliyuncs.com` (the public `aliyuncs.alibaba` suffix is also recognized). Use the suffix appropriate for your environment.
 
 RPC and ROA requests sign the exact serialized payload. Query parameters stay in the query and body parameters stay in the body. For raw JSON or binary content, set the content type and body before sending. STS credentials continue to use the existing credential provider; temporary credentials are carried in signed headers for V3/V4.
 
