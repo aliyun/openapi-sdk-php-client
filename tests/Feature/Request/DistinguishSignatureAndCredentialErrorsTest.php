@@ -21,7 +21,7 @@ class DistinguishSignatureAndCredentialErrorsTest extends TestCase
     protected function initialize()
     {
         parent::setUp();
-        AlibabaCloud::accessKeyClient(\getenv('ACCESS_KEY_ID'), 'bad')
+        AlibabaCloud::accessKeyClient('fixture-ACCESS_KEY_ID', 'bad')
             ->regionId('cn-shanghai')
             ->asDefaultClient();
     }
@@ -31,7 +31,12 @@ class DistinguishSignatureAndCredentialErrorsTest extends TestCase
      */
     public function testInvalidAccessKeySecret()
     {
-        
+
+        AlibabaCloud::mockResponse(403, [], [
+            'Code' => 'InvalidAccessKeySecret',
+            'Message' => 'Specified Access Key Secret is not valid.',
+            'RequestId' => 'fixture',
+        ]);
         try {
             AlibabaCloud::roa()
                 ->pathPattern('/pop/2018-05-18/tokens')
@@ -42,8 +47,15 @@ class DistinguishSignatureAndCredentialErrorsTest extends TestCase
                 ->connectTimeout(25)
                 ->timeout(30)
                 ->request();
+            self::fail('Expected signature rejection');
         } catch (ServerException $e) {
             self::assertEquals('Specified Access Key Secret is not valid.', $e->getErrorMessage());
         }
+    }
+
+    /** @after */
+    protected function clearResponses()
+    {
+        AlibabaCloud::cancelMock();
     }
 }

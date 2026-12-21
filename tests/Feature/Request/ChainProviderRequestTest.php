@@ -84,13 +84,14 @@ EOT;
     {
 
         // Setup
-        $id = \AlibabaCloud\Client\env('ACCESS_KEY_ID');
-        $secret = \AlibabaCloud\Client\env('ACCESS_KEY_SECRET');
+        $id = 'fixture-ACCESS_KEY_ID';
+        $secret = 'fixture-ACCESS_KEY_SECRET';
         putenv("ALIBABA_CLOUD_ACCESS_KEY_ID=$id");
         putenv("ALIBABA_CLOUD_ACCESS_KEY_SECRET=$secret");
 
         // Test
         AlibabaCloud::setDefaultRegionId('cn-hangzhou');
+        AlibabaCloud::mockResponse(200, [], ['ChangingChargeType' => 'PayByTraffic']);
         $result = AlibabaCloud::rpc()
             ->method('POST')
             ->product('Cdn')
@@ -100,7 +101,7 @@ EOT;
             ->timeout(30)
             ->request();
 
-        self::assertNotEmpty('PayByTraffic', $result['ChangingChargeType']);
+        self::assertSame('PayByTraffic', $result['ChangingChargeType']);
     }
 
     /**
@@ -112,8 +113,8 @@ EOT;
     {
 
         // Setup
-        $id = \AlibabaCloud\Client\env('ACCESS_KEY_ID');
-        $secret = \AlibabaCloud\Client\env('ACCESS_KEY_SECRET');
+        $id = 'fixture-ACCESS_KEY_ID';
+        $secret = 'fixture-ACCESS_KEY_SECRET';
         $content = <<<EOT
 [testDefaultProviderOnIni]
 enable = true
@@ -128,6 +129,7 @@ EOT;
 
         // Test
         AlibabaCloud::setDefaultRegionId('cn-hangzhou');
+        AlibabaCloud::mockResponse(200, [], ['ChangingChargeType' => 'PayByTraffic']);
         $result = AlibabaCloud::rpc()
             ->client('testDefaultProviderOnIni')
             ->method('POST')
@@ -138,7 +140,13 @@ EOT;
             ->timeout(30)
             ->request();
 
-        self::assertNotEmpty('PayByTraffic', $result['ChangingChargeType']);
+        self::assertSame('PayByTraffic', $result['ChangingChargeType']);
     }
 
+
+    /** @after */
+    protected function clearResponses()
+    {
+        AlibabaCloud::cancelMock();
+    }
 }

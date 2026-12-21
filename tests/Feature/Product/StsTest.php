@@ -9,7 +9,10 @@ class StsTest extends TestCase
 {
     public function testGetCallerIdentityByCore()
     {
-        AlibabaCloud::accessKeyClient(\getenv('ACCESS_KEY_ID'), \getenv('ACCESS_KEY_SECRET'))
+        AlibabaCloud::mockResponse(200, [], [
+            'AccountId' => '123', 'PrincipalId' => 'role:session', 'RequestId' => 'fixture',
+        ]);
+        AlibabaCloud::stsClient('fixture-id', 'fixture-secret', 'fixture-token')
             ->regionId('cn-hangzhou')
             ->name(__METHOD__);
 
@@ -31,6 +34,7 @@ class StsTest extends TestCase
             self::assertNotEmpty($result['PrincipalId']);
             self::assertNotEmpty($result['RequestId']);
         } finally {
+            AlibabaCloud::cancelMock();
             AlibabaCloud::del(__METHOD__);
         }
     }

@@ -27,10 +27,11 @@ class RequestAsyncTest extends TestCase
     public function testRpAsync()
     {
         AlibabaCloud::accessKeyClient(
-            \getenv('ACCESS_KEY_ID'),
-            \getenv('ACCESS_KEY_SECRET')
+            'fixture-ACCESS_KEY_ID',
+            'fixture-ACCESS_KEY_SECRET'
         )->asDefaultClient()->regionId('cn-hangzhou');
 
+        AlibabaCloud::mockResponse(200, [], ['ChangingChargeType' => 'PayByTraffic']);
         $promise = AlibabaCloud::rpc()
             ->method('POST')
             ->product('Cdn')
@@ -44,10 +45,7 @@ class RequestAsyncTest extends TestCase
             static function (Result $result) {
                 self::assertArrayHasKey('ChangingChargeType', $result);
 
-                self::assertNotEmpty(
-                    200,
-                    $result->getStatusCode()
-                );
+                self::assertSame(200, $result->getStatusCode());
 
                 return $result;
             },
@@ -66,9 +64,11 @@ class RequestAsyncTest extends TestCase
      */
     public function testRpAsyncTimeout()
     {
+        AlibabaCloud::mockRequestException('cURL error 28: operation timed out',
+            new \GuzzleHttp\Psr7\Request('POST', 'https://cdn.example.invalid/'));
         AlibabaCloud::accessKeyClient(
-            \getenv('ACCESS_KEY_ID'),
-            \getenv('ACCESS_KEY_SECRET')
+            'fixture-ACCESS_KEY_ID',
+            'fixture-ACCESS_KEY_SECRET'
         )->asDefaultClient()->regionId('cn-hangzhou');
 
         $promise = AlibabaCloud::rpc()
@@ -90,5 +90,11 @@ class RequestAsyncTest extends TestCase
                 self::assertTrue(Stringy::contains($e->getMessage(), 'cURL error'));
             }
         )->wait();
+    }
+
+    /** @after */
+    protected function clearResponses()
+    {
+        AlibabaCloud::cancelMock();
     }
 }

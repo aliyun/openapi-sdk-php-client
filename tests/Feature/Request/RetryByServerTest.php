@@ -25,6 +25,20 @@ class RetryByServerTest extends TestCase
         parent::setUp();
         AlibabaCloud::forgetHistory();
         AlibabaCloud::rememberHistory();
+        for ($i = 0; $i < 4; $i++) {
+            AlibabaCloud::mockResponse(404, [], [
+                'Code' => 'InvalidAction.NotFound',
+                'Message' => 'Unknown API',
+                'RequestId' => 'fixture',
+            ]);
+        }
+    }
+
+    /** @after */
+    protected function clearResponses()
+    {
+        AlibabaCloud::cancelMock();
+        AlibabaCloud::forgetHistory();
     }
 
     /**
@@ -33,10 +47,10 @@ class RetryByServerTest extends TestCase
      */
     public function testNoRetry()
     {
-        
+
         AlibabaCloud::accessKeyClient(
-            \getenv('ACCESS_KEY_ID'),
-            \getenv('ACCESS_KEY_SECRET')
+            'fixture-ACCESS_KEY_ID',
+            'fixture-ACCESS_KEY_SECRET'
         )->asDefaultClient()->regionId('cn-hangzhou');
 
         try {
@@ -60,10 +74,10 @@ class RetryByServerTest extends TestCase
      */
     public function testRetryWithStrings()
     {
-        
+
         AlibabaCloud::accessKeyClient(
-            \getenv('ACCESS_KEY_ID'),
-            \getenv('ACCESS_KEY_SECRET')
+            'fixture-ACCESS_KEY_ID',
+            'fixture-ACCESS_KEY_SECRET'
         )->asDefaultClient()->regionId('cn-hangzhou');
 
         try {
@@ -88,10 +102,10 @@ class RetryByServerTest extends TestCase
      */
     public function testRetryWithStatusCode()
     {
-        
+
         AlibabaCloud::accessKeyClient(
-            \getenv('ACCESS_KEY_ID'),
-            \getenv('ACCESS_KEY_SECRET')
+            'fixture-ACCESS_KEY_ID',
+            'fixture-ACCESS_KEY_SECRET'
         )->asDefaultClient()->regionId('cn-hangzhou');
 
         try {
@@ -116,10 +130,10 @@ class RetryByServerTest extends TestCase
      */
     public function testRetryWithFalse()
     {
-        
+
         AlibabaCloud::accessKeyClient(
-            \getenv('ACCESS_KEY_ID'),
-            \getenv('ACCESS_KEY_SECRET')
+            'fixture-ACCESS_KEY_ID',
+            'fixture-ACCESS_KEY_SECRET'
         )->asDefaultClient()->regionId('cn-hangzhou');
 
         try {

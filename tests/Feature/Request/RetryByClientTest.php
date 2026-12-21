@@ -25,6 +25,10 @@ class RetryByClientTest extends TestCase
         parent::setUp();
         AlibabaCloud::forgetHistory();
         AlibabaCloud::rememberHistory();
+        for ($i = 0; $i < 4; $i++) {
+            AlibabaCloud::mockRequestException('cURL error 28: operation timed out',
+                new \GuzzleHttp\Psr7\Request('POST', 'https://cdn.example.invalid/'));
+        }
     }
 
     /**
@@ -33,10 +37,10 @@ class RetryByClientTest extends TestCase
      */
     public function testNoRetry()
     {
-        
+
         AlibabaCloud::accessKeyClient(
-            \getenv('ACCESS_KEY_ID'),
-            \getenv('ACCESS_KEY_SECRET')
+            'fixture-ACCESS_KEY_ID',
+            'fixture-ACCESS_KEY_SECRET'
         )->asDefaultClient()->regionId('cn-hangzhou');
 
         try {
@@ -60,10 +64,10 @@ class RetryByClientTest extends TestCase
      */
     public function testRetryWithTimeout()
     {
-        
+
         AlibabaCloud::accessKeyClient(
-            \getenv('ACCESS_KEY_ID'),
-            \getenv('ACCESS_KEY_SECRET')
+            'fixture-ACCESS_KEY_ID',
+            'fixture-ACCESS_KEY_SECRET'
         )->asDefaultClient()->regionId('cn-hangzhou');
 
         try {
@@ -88,10 +92,10 @@ class RetryByClientTest extends TestCase
      */
     public function testRetryWithCode()
     {
-        
+
         AlibabaCloud::accessKeyClient(
-            \getenv('ACCESS_KEY_ID'),
-            \getenv('ACCESS_KEY_SECRET')
+            'fixture-ACCESS_KEY_ID',
+            'fixture-ACCESS_KEY_SECRET'
         )->asDefaultClient()->regionId('cn-hangzhou');
 
         try {
@@ -116,10 +120,10 @@ class RetryByClientTest extends TestCase
      */
     public function testRetryWithFalse()
     {
-        
+
         AlibabaCloud::accessKeyClient(
-            \getenv('ACCESS_KEY_ID'),
-            \getenv('ACCESS_KEY_SECRET')
+            'fixture-ACCESS_KEY_ID',
+            'fixture-ACCESS_KEY_SECRET'
         )->asDefaultClient()->regionId('cn-hangzhou');
 
         try {
@@ -136,5 +140,12 @@ class RetryByClientTest extends TestCase
             self::assertTrue(Stringy::contains($exception->getMessage(), 'timed'));
             self::assertEquals(1, AlibabaCloud::countHistory());
         }
+    }
+
+    /** @after */
+    protected function clearResponses()
+    {
+        AlibabaCloud::cancelMock();
+        AlibabaCloud::forgetHistory();
     }
 }

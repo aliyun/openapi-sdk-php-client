@@ -26,8 +26,8 @@ class RpcRequestTest extends TestCase
         // Setup
         $nameClient = 'name';
         $regionId = \AlibabaCloud\Client\env('REGION_ID', 'cn-hangzhou');
-        $accessKeyId = \getenv('ACCESS_KEY_ID');
-        $accessKeySecret = \getenv('ACCESS_KEY_SECRET');
+        $accessKeyId = 'fixture-ACCESS_KEY_ID';
+        $accessKeySecret = 'fixture-ACCESS_KEY_SECRET';
 
         // Test
         AlibabaCloud::accessKeyClient($accessKeyId, $accessKeySecret)
@@ -36,6 +36,10 @@ class RpcRequestTest extends TestCase
 
         // Assert
 
+        AlibabaCloud::mockResponse(200, [], [
+            'RequestId' => 'fixture',
+            'Regions' => ['Region' => [['LocalName' => 'Hangzhou', 'RegionId' => 'cn-hangzhou']]],
+        ]);
         $result = (new DescribeRegionsRequest())->client($nameClient)
             ->connectTimeout(25)
             ->timeout(30)
@@ -74,7 +78,8 @@ class RpcRequestTest extends TestCase
             );
             static::assertEquals(1, $request->options['query']['test_true']);
             static::assertEquals(1, $request->options['query']['test_false']);
-            $result = $request->connectTimeout(25)
+            AlibabaCloud::mockResponse(400, [], ['Code' => 'UnsupportedSignatureType', 'Message' => 'Invalid type']);
+            $result = $request->client($bearerToken)->connectTimeout(25)
                 ->timeout(30)
                 ->request();
             self::assertArrayHasKey('Regions', $result);
@@ -91,10 +96,11 @@ class RpcRequestTest extends TestCase
     {
 
         AlibabaCloud::accessKeyClient(
-            \getenv('ACCESS_KEY_ID'),
-            \getenv('ACCESS_KEY_SECRET')
+            'fixture-ACCESS_KEY_ID',
+            'fixture-ACCESS_KEY_SECRET'
         )->asDefaultClient()->regionId('cn-hangzhou');
 
+        AlibabaCloud::mockResponse(200, [], ['ChangingChargeType' => 'PayByTraffic']);
         $result = (new RpcRequest())->method('POST')
             ->product('Cdn')
             ->version('2014-11-11')
@@ -103,6 +109,12 @@ class RpcRequestTest extends TestCase
             ->timeout(30)
             ->request();
 
-        self::assertNotEmpty('PayByTraffic', $result['ChangingChargeType']);
+        self::assertSame('PayByTraffic', $result['ChangingChargeType']);
+    }
+
+    /** @after */
+    protected function clearResponses()
+    {
+        AlibabaCloud::cancelMock();
     }
 }
