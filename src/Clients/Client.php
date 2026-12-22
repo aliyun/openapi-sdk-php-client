@@ -26,6 +26,7 @@ use AlibabaCloud\Client\Signature\ShaHmac256WithRsaSignature;
 class Client
 {
     use HttpTrait;
+    use \AlibabaCloud\Client\Traits\SignatureVersionTrait;
     use RegionTrait;
     use ManageTrait;
 
@@ -47,6 +48,7 @@ class Client
      */
     public function __construct(CredentialsInterface $credential, SignatureInterface $signature)
     {
+        $this->setSysSignatureVersion('v1');
         $this->credential                 = $credential;
         $this->signature                  = $signature;
         $this->options['connect_timeout'] = Request::CONNECT_TIMEOUT;

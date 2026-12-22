@@ -2,119 +2,81 @@
 
 namespace AlibabaCloud\Client\Tests\Feature\Credentials;
 
-use PHPUnit\Framework\TestCase;
 use AlibabaCloud\Client\AlibabaCloud;
 use AlibabaCloud\Client\Exception\ServerException;
-use AlibabaCloud\Client\Exception\ClientException;
 use AlibabaCloud\Client\Tests\Mock\Services\CCC\ListPhoneNumbersRequest;
 use AlibabaCloud\Client\Tests\Mock\Services\Cdn\DescribeCdnServiceRequest;
 use AlibabaCloud\Client\Tests\Mock\Services\Ecs\DescribeAccessPointsRequest;
+use PHPUnit\Framework\TestCase;
 
-/**
- * Class BearerTokenCredentialTest
- *
- * @package   AlibabaCloud\Client\Tests\Feature\Credentials
- */
 class BearerTokenCredentialTest extends TestCase
 {
+    const CLIENT_NAME = 'feature-rpc-bearer-client';
+    const TOKEN = 'fixture-bearer-token';
 
-    /**
-     * @var string
-     */
-    protected $clientName = 'BearerTokenCredentialTest';
-
-    /**
-     * @before
-     * @throws ClientException
-     */
+    /** @before */
     protected function initialize()
     {
-        parent::setUp();
-        $regionId = 'cn-hangzhou';
-        $bearerToken =
-            'eyJhbGciOiJSUzI1NiIsImsyaWQiOiJlNE92NnVOUDhsMEY2RmVUMVhvek5wb1NBcVZLblNGRyIsImtpZCI6IkpDOXd4enJocUowZ3RhQ0V0MlFMVWZldkVVSXdsdEZodWk0TzFiaDY3dFUifQ.N3plS0w2cm83YzhtVzJqSkI0U0JIMldzNW45cFBOSWdNellvQ3VpZGV5NzRVOHNsMkJUWTVULzl3RDdkbzhHQkorM3dvclg1SGY1STZXL1FjaVhLVnc5ck5YeVNYanBuK2N6UkN1SnRRc3FRMGJIVTF4cVVjUDVRNUJpK2JsSWxZdlowZ2VWSzYvS2pzcVNjWHJLSlVvWkNnWE0wWGJZZ0NCVm1BUlNXS1plUnNzdnAvUmwwV01tSFFkWmlOMGtKV0o5TllQU3M0QU1aenpHVTdUY1BnYlhIVy9uTmdMY1JVSytROXlrPQ.kvZes7-6IU-xjOzK1goPPjODz1XLt73yCmDLSpRwzlz3d9A_uYvbQK0HHltVKo0K0dI0wJOfpCeOHJlrV0m4RI4bynL9ltl31rscPhQ-G4Ybqw4KXVBZCIzjSqzWcniIWnGWl-TpOy0Y7sAcJmp0Lg2ndu_shGqiTP6DTVBNV8f94mveHmRqouLxr2OKMvCyxTV1zUEJmC-JnZaljfNG-i483qG8Hm60CwAjM91FTGib3eXGzjJa3XOOY7zpZTrvahBYFpyrVhRuvDvRs6tLKVAL_7bYwCIo_tdh9rhRmFtyq0k2iykZQJmAIlDMt-VENP7hJTH62uUQzNLQ28ISTQ';
-        AlibabaCloud::bearerTokenClient($bearerToken)
-            ->regionId($regionId)
-            ->name($this->clientName);
+        AlibabaCloud::bearerTokenClient(self::TOKEN)->regionId('cn-hangzhou')->name(self::CLIENT_NAME);
     }
 
-    /**
-     * @after
-     * @throws ClientException
-     */
+    /** @after */
     protected function finalize()
     {
-        parent::tearDown();
-        AlibabaCloud::del($this->clientName);
+        AlibabaCloud::cancelMock();
+        AlibabaCloud::del(self::CLIENT_NAME);
     }
 
-    /**
-     * @throws ClientException
-     */
     public function testCCC()
     {
-        
+        AlibabaCloud::mockResponse(401, [], [
+            'Code' => 'InvalidBearerTokenException',
+            'Message' => 'Bearer token has expired.',
+            'RequestId' => 'fixture-expired-token',
+        ]);
+
         try {
             (new ListPhoneNumbersRequest())
-                ->client($this->clientName)
-                ->withInstanceId(\getenv('CC_INSTANCE_ID'))
+                ->client(self::CLIENT_NAME)
+                ->withInstanceId('fixture-instance')
                 ->withOutboundOnly(true)
                 ->scheme('https')
-                ->host('ccc.cn-shanghai.aliyuncs.com')
-                ->options([
-                    'verify' => false,
-                ])
-                ->connectTimeout(25)
-                ->timeout(30)
+                ->host('ccc.example.test')
                 ->request();
+            self::fail('Expected the SDK to report the gateway error.');
         } catch (ServerException $e) {
-            $result = $e->getResult();
-            self::assertEquals(
-                'InvalidBearerTokenException: Bearertoken has expired',
-                $result['Message']
-            );
+            self::assertSame(401, $e->getCode());
+            self::assertSame('InvalidBearerTokenException', $e->getErrorCode());
+            self::assertSame('fixture-expired-token', $e->getRequestId());
         }
-        
+
+        $sent = AlibabaCloud::getMock()->getLastRequest();
+        parse_str((string)$sent->getBody(), $form);
+        self::assertSame('POST', $sent->getMethod());
+        self::assertSame('ListPhoneNumbers', $form['Action']);
+        self::assertSame(self::TOKEN, $form['BearerToken']);
+        self::assertSame('BEARERTOKEN', $form['SignatureType']);
+        self::assertArrayNotHasKey('AccessKeyId', $form);
     }
 
-    /**
-     * @throws ClientException
-     */
     public function testEcs()
     {
-        
-        $this->expectException(ServerException::class);
-        $reg = '/UnsupportedSignatureType: This signature type is not supported./';
-        if (method_exists($this, 'expectExceptionMessageMatches')) {
-            $this->expectExceptionMessageMatches($reg);
-        } elseif (method_exists($this, 'expectExceptionMessageRegExp')) {
-            $this->expectExceptionMessageRegExp($reg);
-        }
-        (new DescribeAccessPointsRequest())
-            ->client($this->clientName)
-            ->connectTimeout(25)
-            ->timeout(30)
-            ->request();
-        
+        $this->assertUnsupportedBearerToken(new DescribeAccessPointsRequest(), 'ecs.example.test');
     }
 
-    /**
-     * @throws ClientException
-     */
     public function testCdn()
     {
-        
+        $this->assertUnsupportedBearerToken(new DescribeCdnServiceRequest(), 'cdn.example.test');
+    }
+
+    private function assertUnsupportedBearerToken($request, $host)
+    {
+        AlibabaCloud::mockResponse(400, [], [
+            'Code' => 'UnsupportedSignatureType',
+            'Message' => 'This signature type is not supported.',
+        ]);
         $this->expectException(ServerException::class);
-        $reg = '/UnsupportedSignatureType: This signature type is not supported./';
-        if (method_exists($this, 'expectExceptionMessageMatches')) {
-            $this->expectExceptionMessageMatches($reg);
-        } elseif (method_exists($this, 'expectExceptionMessageRegExp')) {
-            $this->expectExceptionMessageRegExp($reg);
-        }
-        (new DescribeCdnServiceRequest())->client($this->clientName)
-            ->connectTimeout(25)
-            ->timeout(30)
-            ->request();
-        
+        $this->expectExceptionMessage('UnsupportedSignatureType: This signature type is not supported.');
+        $request->client(self::CLIENT_NAME)->host($host)->request();
     }
 }

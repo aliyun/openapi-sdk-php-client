@@ -53,8 +53,8 @@ class CredentialsProviderTest extends TestCase
     {
         
         self::assertEquals([], AlibabaCloud::all());
-        $id = \AlibabaCloud\Client\env('ACCESS_KEY_ID');
-        $secret = \AlibabaCloud\Client\env('ACCESS_KEY_SECRET');
+        $id = 'fixture-ACCESS_KEY_ID';
+        $secret = 'fixture-ACCESS_KEY_SECRET';
         putenv("ALIBABA_CLOUD_ACCESS_KEY_ID=$id");
         putenv("ALIBABA_CLOUD_ACCESS_KEY_SECRET=$secret");
         $provider = CredentialsProvider::env();

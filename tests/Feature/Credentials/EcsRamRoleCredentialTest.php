@@ -4,7 +4,7 @@ namespace AlibabaCloud\Client\Tests\Feature\Credentials;
 
 use PHPUnit\Framework\TestCase;
 use AlibabaCloud\Client\AlibabaCloud;
-use AlibabaCloud\Client\Exception\ServerException;
+use GuzzleHttp\Psr7\Request;
 use AlibabaCloud\Client\Exception\ClientException;
 use AlibabaCloud\Client\Tests\Mock\Services\Dds\DescribeRegionsRequest;
 
@@ -47,6 +47,7 @@ class EcsRamRoleCredentialTest extends TestCase
      */
     protected function finalize()
     {
+        AlibabaCloud::cancelMock();
         parent::tearDown();
         AlibabaCloud::del($this->clientName);
     }
@@ -56,23 +57,17 @@ class EcsRamRoleCredentialTest extends TestCase
      */
     public function testGetSessionCredential()
     {
-        
+        AlibabaCloud::mockRequestException('Connection timed out', new Request('GET', 'http://metadata.example.test'));
         $this->expectException(ClientException::class);
         $this->expectExceptionMessage('Timeout or instance does not belong to Alibaba Cloud');
-        try {
-            (new DescribeRegionsRequest())->client($this->clientName)
-                ->connectTimeout(25)
-                ->timeout(30)
-                ->request();
-        } catch (ServerException $e) {
-            self::assertContains(
-                $e->getErrorMessage(),
-                [
-                    'Error in retrieving assume role credentials.',
-                    'The role was not found in the instance',
-                ]
-            );
-        }
-        
+        (new DescribeRegionsRequest())->client($this->clientName)->request();
+    }
+
+    public function testMissingInstanceRole()
+    {
+        AlibabaCloud::mockResponse(404);
+        $this->expectException(ClientException::class);
+        $this->expectExceptionMessage('The role was not found in the instance');
+        (new DescribeRegionsRequest())->client($this->clientName)->request();
     }
 }

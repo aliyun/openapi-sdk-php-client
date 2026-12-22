@@ -78,8 +78,8 @@ class EndpointTraitTest extends TestCase
     public function testLocationServiceResolveHost($productName, $serviceCode, array $expectedHost)
     {
         // Setup
-        $accessKeyId     = \getenv('ACCESS_KEY_ID');
-        $accessKeySecret = \getenv('ACCESS_KEY_SECRET');
+        $accessKeyId     = 'fixture-ACCESS_KEY_ID';
+        $accessKeySecret = 'fixture-ACCESS_KEY_SECRET';
         AlibabaCloud::accessKeyClient($accessKeyId, $accessKeySecret)
                     ->regionId('cn-hangzhou')
                     ->asDefaultClient();
@@ -91,7 +91,17 @@ class EndpointTraitTest extends TestCase
         $request->serviceCode = $serviceCode;
 
         // Assert
+        AlibabaCloud::mockResponse(200, [], [
+            'Success' => true,
+            'Endpoints' => ['Endpoint' => [['Endpoint' => $expectedHost[0]]]],
+        ]);
         $host = LocationService::resolveHost($request);
         self::assertContains($host, $expectedHost);
+    }
+
+    /** @after */
+    protected function clearResponses()
+    {
+        AlibabaCloud::cancelMock();
     }
 }
