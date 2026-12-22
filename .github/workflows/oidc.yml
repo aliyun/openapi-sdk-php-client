@@ -1,15 +1,16 @@
-name: STS integration
+name: OIDC integration
 
 on:
   push:
     branches: ['**']
+  workflow_dispatch:
 
 permissions: {}
 
 jobs:
   oidc:
-    name: OIDC and AssumeRole
-    if: github.repository == 'aliyun/openapi-sdk-php-client' && !github.event.deleted
+    name: OIDC, AssumeRole and product APIs
+    if: github.repository == 'aliyun/openapi-sdk-php-client' && !github.event.deleted && startsWith(github.ref, 'refs/heads/')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -44,7 +45,7 @@ jobs:
           role-to-assume: ${{ env.ALIBABA_CLOUD_ROLE_ARN }}
           role-session-name: ${{ env.ALIBABA_CLOUD_ROLE_SESSION_NAME }}
           audience: sts.aliyuncs.com
-      - name: Verify both role sessions with the SDK
+      - name: Verify role sessions and live product responses
         run: php tests/Integration/oidc.php
       - name: Remove temporary token
         if: always()
