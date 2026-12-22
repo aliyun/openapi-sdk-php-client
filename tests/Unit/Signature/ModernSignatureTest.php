@@ -6,6 +6,7 @@ use AlibabaCloud\Client\Signature\ModernSignature;
 use AlibabaCloud\Client\Signature\ShaHmac1Signature;
 use AlibabaCloud\Client\Credentials\AccessKeyCredential;
 use AlibabaCloud\Client\Clients\Client;
+use AlibabaCloud\Client\Request\RpcRequest;
 use AlibabaCloud\Client\Tests\Mock\Clients\LegacyEndpointSuffixClient;
 use PHPUnit\Framework\TestCase;
 
@@ -326,6 +327,35 @@ class ModernSignatureTest extends TestCase
         }
     }
 
+    public function testLegacySyncAndAsyncKeepTheOriginalNonCloneableRequest()
+    {
+        $client = AlibabaCloud::accessKeyClient('fixture-key', 'fixture-secret')
+            ->regionId('test-region-1')->name('non-cloneable-request');
+        $request = new NonCloneableRpcRequest();
+        $request->client('non-cloneable-request')->product('FixtureProduct')
+            ->version('2023-01-01')->action('FixtureAction')->host('fixture.example.test');
+        try {
+            self::assertSame('v1', $client->getSignatureVersion());
+            foreach ([false, true] as $async) {
+                AlibabaCloud::mockResponse(200, [], ['RequestId' => 'fixture-request']);
+                try {
+                    $result = $async ? $request->requestAsync()->wait() : $request->request();
+                    self::assertSame('fixture-request', $result->RequestId);
+                    self::assertSame($request, $result->getRequest());
+                    $sent = AlibabaCloud::getMock()->getLastRequest();
+                    parse_str($sent->getUri()->getQuery(), $query);
+                    self::assertSame('subclass', $query['FixtureParameter']);
+                    self::assertNotEmpty($query['Signature']);
+                    self::assertFalse($sent->hasHeader('Authorization'));
+                } finally {
+                    AlibabaCloud::cancelMock();
+                }
+            }
+        } finally {
+            AlibabaCloud::del('non-cloneable-request');
+        }
+    }
+
     private function sendAndCapture($request, $async = false)
     {
         AlibabaCloud::mockResponse();
@@ -339,5 +369,18 @@ class ModernSignatureTest extends TestCase
         } finally {
             AlibabaCloud::cancelMock();
         }
+    }
+}
+
+class NonCloneableRpcRequest extends RpcRequest
+{
+    private function __clone()
+    {
+    }
+
+    public function resolveParameter()
+    {
+        $this->options['query']['FixtureParameter'] = 'subclass';
+        parent::resolveParameter();
     }
 }

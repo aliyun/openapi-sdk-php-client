@@ -352,14 +352,21 @@ abstract class Request implements ArrayAccess
      */
     public function request()
     {
-        $result = $this->response($this->prepareRequest());
+        list($method, $uri, $options) = $this->prepareRequest();
+        $result = $this->response($method, $uri, $options);
 
         if ($this->shouldServerRetry($result)) {
             return $this->request();
         }
 
         if (!$result->isSuccess()) {
-            throw new ServerException($result);
+            throw $this->withRequestState(function () use ($result, $method, $uri, $options) {
+                // Error reporting needs the URI and signing inputs for this attempt.
+                $this->method = $method;
+                $this->uri = $uri;
+                $this->options = $options;
+                return new ServerException($result);
+            });
         }
 
         return $result;
@@ -371,21 +378,31 @@ abstract class Request implements ArrayAccess
      */
     public function requestAsync()
     {
-        $request = $this->prepareRequest();
-        return self::createClient($request)->requestAsync(
-            $request->method,
-            (string)$request->uri,
-            $request->options
-        );
+        list($method, $uri, $options) = $this->prepareRequest();
+        return self::createClient($this)->requestAsync($method, (string)$uri, $options);
     }
 
     private function prepareRequest()
     {
-        // Both protocols generate per-send parameters. V1 additionally moves
-        // the RPC query into the POST/PUT form, so it needs a fresh copy too.
-        $request = clone $this;
-        $request->resolveOption();
-        return $request;
+        return $this->withRequestState(function () {
+            // A product SDK or application subclass may implement the resolver.
+            $this->resolveOption();
+            return [$this->method, $this->uri, $this->options];
+        });
+    }
+
+    private function withRequestState(callable $operation)
+    {
+        $method = $this->method;
+        $uri = $this->uri;
+        $options = $this->options;
+        try {
+            return $operation();
+        } finally {
+            $this->method = $method;
+            $this->uri = $uri;
+            $this->options = $options;
+        }
     }
 
     /**
@@ -426,17 +443,13 @@ abstract class Request implements ArrayAccess
      * @throws ClientException
      * @throws Exception
      */
-    private function response(Request $request)
+    private function response($method, $uri, array $options)
     {
         try {
-            return self::createClient($request)->request(
-                $request->method,
-                (string)$request->uri,
-                $request->options
-            );
+            return self::createClient($this)->request($method, (string)$uri, $options);
         } catch (GuzzleException $exception) {
             if ($this->shouldClientRetry($exception)) {
-                return $this->response($request);
+                return $this->response($method, $uri, $options);
             }
             throw new ClientException(
                 $exception->getMessage(),
