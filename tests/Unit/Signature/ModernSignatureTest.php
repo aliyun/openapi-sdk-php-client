@@ -55,24 +55,24 @@ class ModernSignatureTest extends TestCase
                     $request->pathParameters['name'] = 'name/测试';
                 }
                 $request->options(['json' => ['text' => '测试'], 'query' => ['a-b' => '1', 'a/b' => '2'], 'headers' => ['X-Acs-Fixture' => ' first ', 'x-acs-fixture' => 'second']]);
-                $request->resolveOption();
-                $headers = $request->options['headers'];
-                self::assertSame(hash('sha256', $request->options['body']), $headers['x-acs-content-sha256']);
-                self::assertSame(base64_encode(md5($request->options['body'], true)), $headers['content-md5']);
-                self::assertSame(['text' => '测试'], json_decode($request->options['body'], true));
-                self::assertSame('application/json', $headers['content-type']);
-                self::assertSame('first,second', $headers['x-acs-fixture']);
-                self::assertSame(0, strpos($headers['authorization'], 'ACS' . substr($version, 1) . '-HMAC-SHA256'));
+                $sent = $this->sendAndCapture($request);
+                $body = (string)$sent->getBody();
+                self::assertSame(hash('sha256', $body), $sent->getHeaderLine('x-acs-content-sha256'));
+                self::assertSame(base64_encode(md5($body, true)), $sent->getHeaderLine('Content-MD5'));
+                self::assertSame(['text' => '测试'], json_decode($body, true));
+                self::assertSame('application/json', $sent->getHeaderLine('Content-Type'));
+                self::assertSame('first,second', $sent->getHeaderLine('x-acs-fixture'));
+                $authorization = $sent->getHeaderLine('Authorization');
+                self::assertSame(0, strpos($authorization, 'ACS' . substr($version, 1) . '-HMAC-SHA256'));
                 if ($version === 'v4') {
-                    self::assertNotFalse(strpos($headers['authorization'], '/test-region-1/FixtureProduct/aliyun_v4_request'));
+                    self::assertNotFalse(strpos($authorization, '/test-region-1/FixtureProduct/aliyun_v4_request'));
                 }
-                self::assertArrayNotHasKey('Signature', $request->options['query']);
-                self::assertArrayNotHasKey('json', $request->options);
-                $before = $request->options['body'];
-                $request->resolveOption();
-                self::assertSame($before, $request->options['body']);
-                $request->setSysSignatureVersion($version === 'v4' ? 'v3' : 'v4')->resolveOption();
-                self::assertNotFalse(strpos($request->options['headers']['authorization'], $version === 'v4' ? 'ACS3' : 'ACS4'));
+                self::assertSame(false, strpos($sent->getUri()->getQuery(), 'Signature='));
+                self::assertArrayHasKey('json', $request->options);
+                self::assertSame($body, (string)$this->sendAndCapture($request)->getBody());
+                $request->setSysSignatureVersion($version === 'v4' ? 'v3' : 'v4');
+                $other = $this->sendAndCapture($request);
+                self::assertSame(0, strpos($other->getHeaderLine('Authorization'), $version === 'v4' ? 'ACS3' : 'ACS4'));
             }
         }
     }
@@ -82,15 +82,12 @@ class ModernSignatureTest extends TestCase
         $client = AlibabaCloud::accessKeyClient('fixture-key', 'fixture-secret')->regionId('test-region-1')->asDefaultClient()->setSignatureVersion('v4');
         foreach ([['form_params' => ['text' => '测试+ /']], ['body' => "\0\xff\r\n"], ['multipart' => [['name' => 'text', 'contents' => '测试']]]] as $options) {
             $request = AlibabaCloud::rpc()->product('FixtureProduct')->version('2023-01-01')->action('FixtureAction')->host('fixture.example.test')->method('POST')->options($options);
-            $request->resolveOption();
-            self::assertSame(hash('sha256', $request->options['body']), $request->options['headers']['x-acs-content-sha256']);
-            self::assertArrayNotHasKey('multipart', $request->options);
-            self::assertArrayNotHasKey('form_params', $request->options);
+            $sent = $this->sendAndCapture($request);
+            self::assertSame(hash('sha256', (string)$sent->getBody()), $sent->getHeaderLine('x-acs-content-sha256'));
         }
         $client->options(['json' => ['inherited' => '测试']]);
         $request = AlibabaCloud::rpc()->product('FixtureProduct')->version('2023-01-01')->action('FixtureAction')->host('fixture.example.test')->method('POST');
-        $request->resolveOption();
-        self::assertSame(['inherited' => '测试'], json_decode($request->options['body'], true));
+        self::assertSame(['inherited' => '测试'], json_decode((string)$this->sendAndCapture($request)->getBody(), true));
         self::assertArrayNotHasKey('json', $request->options);
     }
 
@@ -98,13 +95,13 @@ class ModernSignatureTest extends TestCase
     {
         AlibabaCloud::stsClient('fixture-key', 'fixture-secret', 'fixture-token')->regionId('test-region-1')->asDefaultClient()->setSignatureVersion('v4');
         $request = AlibabaCloud::rpc()->product('FixtureProduct')->version('2023-01-01')->action('FixtureAction')->host('fixture.example.test');
-        $request->resolveOption();
-        self::assertSame('fixture-token', $request->options['headers']['x-acs-security-token']);
-        self::assertArrayNotHasKey('SecurityToken', $request->options['query']);
+        $sent = $this->sendAndCapture($request);
+        self::assertSame('fixture-token', $sent->getHeaderLine('x-acs-security-token'));
+        self::assertSame(false, strpos($sent->getUri()->getQuery(), 'SecurityToken'));
         AlibabaCloud::accessKeyClient('next-key', 'next-secret')->regionId('test-region-1')->asDefaultClient()->setSignatureVersion('v4');
-        $request->resolveOption();
-        self::assertArrayNotHasKey('x-acs-security-token', $request->options['headers']);
-        self::assertArrayNotHasKey('x-acs-accesskey-id', $request->options['headers']);
+        $sent = $this->sendAndCapture($request);
+        self::assertFalse($sent->hasHeader('x-acs-security-token'));
+        self::assertFalse($sent->hasHeader('x-acs-accesskey-id'));
     }
 
     public function testSystemVersionDoesNotReplaceTheBusinessGetter()
@@ -112,12 +109,12 @@ class ModernSignatureTest extends TestCase
         AlibabaCloud::accessKeyClient('fixture-key', 'fixture-secret')->regionId('test-region-1')->asDefaultClient()->setSignatureVersion('v4');
         $request = AlibabaCloud::rpc()->product('FixtureProduct')->version('2023-01-01')->action('FixtureAction')->host('fixture.example.test')
             ->withSignatureVersion('callback-choice')->setSysSignatureVersion('v3');
+        $sent = $this->sendAndCapture($request);
+        parse_str($sent->getUri()->getQuery(), $query);
         self::assertSame('callback-choice', $request->getSignatureVersion());
-        $request->resolveOption();
-        self::assertSame('callback-choice', $request->getSignatureVersion());
-        self::assertSame('callback-choice', $request->options['query']['SignatureVersion']);
+        self::assertSame('callback-choice', $query['SignatureVersion']);
         self::assertSame('v3', $request->getSysSignatureVersion());
-        self::assertSame(0, strpos($request->options['headers']['authorization'], 'ACS3-HMAC-SHA256'));
+        self::assertSame(0, strpos($sent->getHeaderLine('Authorization'), 'ACS3-HMAC-SHA256'));
     }
 
     public function testXmlResponseFormatIsPreserved()
@@ -125,8 +122,7 @@ class ModernSignatureTest extends TestCase
         AlibabaCloud::accessKeyClient('fixture-key', 'fixture-secret')->regionId('test-region-1')->asDefaultClient()->setSignatureVersion('v4');
         $request = AlibabaCloud::rpc()->product('FixtureProduct')->version('2023-01-01')->action('FixtureAction')->host('fixture.example.test');
         $request->format = 'XML';
-        $request->resolveOption();
-        self::assertSame('application/xml', $request->options['headers']['accept']);
+        self::assertSame('application/xml', $this->sendAndCapture($request)->getHeaderLine('Accept'));
     }
 
     public function testSuffixAndInvalidConfiguration()
@@ -223,6 +219,76 @@ class ModernSignatureTest extends TestCase
         } finally {
             AlibabaCloud::cancelMock();
             AlibabaCloud::del(__METHOD__);
+        }
+    }
+    public function testReusedRpcFormIsRebuiltOnEachSyncAndAsyncSend()
+    {
+        $client = AlibabaCloud::accessKeyClient('fixture-key', 'fixture-secret')
+            ->regionId('test-region-1')->name('form-reuse');
+        try {
+            foreach (['v1', 'v3', 'v4'] as $version) {
+                $client->setSignatureVersion($version);
+                foreach ([false, true] as $async) {
+                    $request = AlibabaCloud::rpc()->client('form-reuse')->method('POST')
+                        ->product('FixtureProduct')->version('2023-01-01')->action('FixtureAction')
+                        ->host('fixture.example.test');
+                    foreach (['first', 'second'] as $value) {
+                        $request->options(['form_params' => ['Value' => $value]]);
+                        $sent = $this->sendAndCapture($request, $async);
+                        $body = (string)$sent->getBody();
+                        parse_str($body, $form);
+                        self::assertSame($value, $form['Value']);
+                        if ($version === 'v1') {
+                            self::assertNotFalse(strpos($body, 'Signature='));
+                        } else {
+                            self::assertSame('Value=' . $value, $body);
+                            self::assertSame(hash('sha256', $body), $sent->getHeaderLine('x-acs-content-sha256'));
+                            self::assertSame(base64_encode(md5($body, true)), $sent->getHeaderLine('Content-MD5'));
+                            self::assertArrayNotHasKey('body', $request->options);
+                        }
+                    }
+                }
+            }
+        } finally {
+            AlibabaCloud::del('form-reuse');
+        }
+    }
+
+    public function testExplicitRawBodyTakesPrecedenceOnRepeatedSends()
+    {
+        $client = AlibabaCloud::accessKeyClient('fixture-key', 'fixture-secret')
+            ->regionId('test-region-1')->name('raw-reuse');
+        try {
+            foreach (['v3', 'v4'] as $version) {
+                $client->setSignatureVersion($version);
+                $request = AlibabaCloud::rpc()->client('raw-reuse')->method('POST')
+                    ->product('FixtureProduct')->version('2023-01-01')->action('FixtureAction')
+                    ->host('fixture.example.test')
+                    ->options(['body' => 'fixture raw body', 'form_params' => ['Value' => 'first']]);
+                foreach ([false, true] as $async) {
+                    $sent = $this->sendAndCapture($request, $async);
+                    self::assertSame('fixture raw body', (string)$sent->getBody());
+                    self::assertSame(hash('sha256', 'fixture raw body'), $sent->getHeaderLine('x-acs-content-sha256'));
+                    $request->options(['form_params' => ['Value' => 'second']]);
+                }
+            }
+        } finally {
+            AlibabaCloud::del('raw-reuse');
+        }
+    }
+
+    private function sendAndCapture($request, $async = false)
+    {
+        AlibabaCloud::mockResponse();
+        try {
+            if ($async) {
+                $request->requestAsync()->wait();
+            } else {
+                $request->request();
+            }
+            return AlibabaCloud::getMock()->getLastRequest();
+        } finally {
+            AlibabaCloud::cancelMock();
         }
     }
 }

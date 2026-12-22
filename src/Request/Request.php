@@ -45,8 +45,7 @@ abstract class Request implements ArrayAccess
     use DeprecatedTrait;
     use HttpTrait;
     use \AlibabaCloud\Client\Traits\SignatureVersionTrait;
-    private $signingCredentialHeaders = [];
-    private $useSignedQuery = false;
+    private $preparedRequest;
     use RegionTrait;
     use ClientTrait;
     use AcsTrait;
@@ -312,18 +311,21 @@ abstract class Request implements ArrayAccess
      */
     public function resolveOption()
     {
+        $this->preparedRequest = null;
         $signatureVersion = $this->getSysSignatureVersion() ?: $this->httpClient()->getSignatureVersion();
-        $this->useSignedQuery = $signatureVersion === 'v3' || $signatureVersion === 'v4';
-        if ($this->useSignedQuery) {
-            // Merge before signing: inherited body and headers must be the exact values sent by Guzzle.
-            $this->mergeOptionsIntoClient();
-            $this->cleanQuery();
-            $this->cleanFormParams();
-            $this->resolveHost();
-            $this->options['headers']['User-Agent'] = UserAgent::toString($this->userAgent);
-            $this->signingCredentialHeaders = \AlibabaCloud\Client\Signature\ModernSignature::apply(
-                $this, $signatureVersion, $this->credential(), $this->signingCredentialHeaders
-            );
+        if ($signatureVersion === 'v3' || $signatureVersion === 'v4') {
+            // Keep the caller's options available for the next send. Guzzle and
+            // the result both use this attempt's URI, headers, and body.
+            $prepared = clone $this;
+            $prepared->mergeOptionsIntoClient();
+            $prepared->cleanQuery();
+            $prepared->cleanFormParams();
+            $prepared->resolveHost();
+            $prepared->options['headers']['User-Agent'] = UserAgent::toString($this->userAgent);
+            \AlibabaCloud\Client\Signature\ModernSignature::apply($prepared, $signatureVersion, $prepared->credential());
+            // A Guzzle query option would replace the query in the signed URI.
+            unset($prepared->options['query']);
+            $this->preparedRequest = $prepared;
             return;
         }
 
@@ -377,23 +379,12 @@ abstract class Request implements ArrayAccess
     public function requestAsync()
     {
         $this->resolveOption();
-
-        return self::createClient($this)->requestAsync(
-            $this->method,
-            (string)$this->uri,
-            $this->transportOptions()
+        $request = $this->preparedRequest ?: $this;
+        return self::createClient($request)->requestAsync(
+            $request->method,
+            (string)$request->uri,
+            $request->options
         );
-    }
-
-    private function transportOptions()
-    {
-        $options = $this->options;
-        if ($this->useSignedQuery) {
-            // Guzzle replaces the URI query when given a query option. Keep the
-            // original parameters for retries and send the signed URI as-is.
-            unset($options['query']);
-        }
-        return $options;
     }
 
     /**
@@ -437,10 +428,11 @@ abstract class Request implements ArrayAccess
     private function response()
     {
         try {
-            return self::createClient($this)->request(
-                $this->method,
-                (string)$this->uri,
-                $this->transportOptions()
+            $request = $this->preparedRequest ?: $this;
+            return self::createClient($request)->request(
+                $request->method,
+                (string)$request->uri,
+                $request->options
             );
         } catch (GuzzleException $exception) {
             if ($this->shouldClientRetry($exception)) {

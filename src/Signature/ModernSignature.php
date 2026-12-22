@@ -81,7 +81,7 @@ class ModernSignature
             : $auth . ',Signature=' . $signature . ',SignedHeaders=' . $signed;
     }
 
-    public static function apply($request, $version, $credential, array $previous)
+    public static function apply($request, $version, $credential)
     {
         if ($version === 'v4' && !$request->product) {
             throw new \InvalidArgumentException('Signature V4 requires the request product code');
@@ -89,7 +89,7 @@ class ModernSignature
         $headers = [];
         foreach (isset($request->options['headers']) ? $request->options['headers'] : [] as $key => $value) {
             $key = strtolower($key);
-            if ($value === null || (isset($previous[$key]) && $previous[$key] === $value)) {
+            if ($value === null) {
                 continue;
             }
             $value = is_array($value) ? implode(',', $value) : trim($value);
@@ -101,13 +101,17 @@ class ModernSignature
         unset($headers['authorization'], $headers['x-acs-content-sm3']);
         $options = &$request->options;
         $bodyRegion = isset($options['form_params']['RegionId']);
-        if (isset($options['json'])) {
+        if (!isset($options['body']) && isset($options['multipart'])) {
+            // Serialize the boundary and bytes once for this transmission.
+            $stream = new \GuzzleHttp\Psr7\MultipartStream($options['multipart']);
+            $options['body'] = (string)$stream;
+            $headers['content-type'] = 'multipart/form-data; boundary=' . $stream->getBoundary();
+        } elseif (!isset($options['body']) && isset($options['json'])) {
             $options['body'] = json_encode($options['json']);
             if ($options['body'] === false) {
                 throw new \InvalidArgumentException('Unable to encode JSON body');
             }
             $headers['content-type'] = isset($headers['content-type']) ? $headers['content-type'] : 'application/json';
-            unset($options['json']);
         } elseif (isset($options['form_params']) && !isset($options['body'])) {
             $params = $request instanceof RoaRequest
                 ? Arrays::merge([$request->data, $options['form_params']])
@@ -122,17 +126,15 @@ class ModernSignature
                 $headers['content-type'] = 'application/x-www-form-urlencoded';
             }
         }
-        unset($options['form_params']);
-        if (isset($options['multipart'])) {
-            // Serialize boundary and bytes once, so Guzzle cannot regenerate different signed content.
-            $stream = new \GuzzleHttp\Psr7\MultipartStream($options['multipart']);
-            $options['body'] = (string)$stream;
-            $headers['content-type'] = 'multipart/form-data; boundary=' . $stream->getBoundary();
-            unset($options['multipart']);
-        }
+        unset($options['form_params'], $options['json'], $options['multipart']);
         if (isset($options['body'])) {
             if (is_resource($options['body'])) {
-                $options['body'] = stream_get_contents($options['body']);
+                $stream = $options['body'];
+                $position = stream_get_meta_data($stream)['seekable'] ? ftell($stream) : false;
+                $options['body'] = stream_get_contents($stream);
+                if ($position !== false) {
+                    fseek($stream, $position);
+                }
             } else {
                 $options['body'] = (string)$options['body'];
             }
@@ -148,10 +150,9 @@ class ModernSignature
             $headers['x-acs-action'] = $request->action;
         }
         $headers['x-acs-content-sha256'] = hash('sha256', $body);
-        $owned = [];
         if ($credential instanceof StsCredential && $credential->getSecurityToken()) {
-            $owned = ['x-acs-accesskey-id' => $credential->getAccessKeyId(), 'x-acs-security-token' => $credential->getSecurityToken()];
-            $headers = array_merge($headers, $owned);
+            $headers['x-acs-accesskey-id'] = $credential->getAccessKeyId();
+            $headers['x-acs-security-token'] = $credential->getSecurityToken();
         }
         $region = $request->regionId;
         $region = $region === null ? $request->httpClient()->regionId : $region;
@@ -181,6 +182,5 @@ class ModernSignature
         $options['query'] = $query;
         $request->uri = $request->uri->withQuery($queryString);
         $options['headers'] = $headers;
-        return $owned;
     }
 }
