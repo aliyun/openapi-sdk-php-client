@@ -30,6 +30,7 @@ use GuzzleHttp\MessageFormatter;
 use GuzzleHttp\Middleware;
 use GuzzleHttp\Promise\PromiseInterface;
 use GuzzleHttp\Psr7\Uri;
+use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
 
 /**
@@ -86,6 +87,12 @@ abstract class Request implements ArrayAccess
      * @var Uri
      */
     public $uri;
+
+    /** @var Uri|null */
+    private $configuredUri;
+
+    /** @var Uri|null */
+    private $resolvedUri;
 
     /**
      * @var array The original parameters of the request.
@@ -241,7 +248,7 @@ abstract class Request implements ArrayAccess
     public function scheme($scheme)
     {
         $this->scheme = HttpFilter::scheme($scheme);
-        $this->uri    = $this->uri->withScheme($scheme);
+        $this->uri    = $this->getConfiguredUri()->withScheme($scheme);
 
         return $this;
     }
@@ -256,7 +263,7 @@ abstract class Request implements ArrayAccess
      */
     public function host($host)
     {
-        $this->uri = $this->uri->withHost(HttpFilter::host($host));
+        $this->uri = $this->getConfiguredUri()->withHost(HttpFilter::host($host));
 
         return $this;
     }
@@ -352,19 +359,20 @@ abstract class Request implements ArrayAccess
      */
     public function request()
     {
-        list($method, $uri, $options) = $this->prepareRequest();
-        $result = $this->response($method, $uri, $options);
+        list($method, $uri, $options, $format) = $this->prepareRequest();
+        $result = $this->response($method, $uri, $options, $format);
 
         if ($this->shouldServerRetry($result)) {
             return $this->request();
         }
 
         if (!$result->isSuccess()) {
-            throw $this->withRequestState(function () use ($result, $method, $uri, $options) {
+            throw $this->withRequestState(function () use ($result, $method, $uri, $options, $format) {
                 // Error reporting needs the URI and signing inputs for this attempt.
                 $this->method = $method;
                 $this->uri = $uri;
                 $this->options = $options;
+                $this->format = $format;
                 return new ServerException($result);
             });
         }
@@ -378,17 +386,33 @@ abstract class Request implements ArrayAccess
      */
     public function requestAsync()
     {
-        list($method, $uri, $options) = $this->prepareRequest();
-        return self::createClient($this)->requestAsync($method, (string)$uri, $options);
+        list($method, $uri, $options, $format) = $this->prepareRequest();
+        return self::createResponseClient($this, $format)->requestAsync($method, (string)$uri, $options);
     }
 
     private function prepareRequest()
     {
-        return $this->withRequestState(function () {
+        $configuredUri = $this->getConfiguredUri();
+        $prepared = $this->withRequestState(function () use ($configuredUri) {
             // A product SDK or application subclass may implement the resolver.
+            $this->uri = $configuredUri;
             $this->resolveOption();
-            return [$this->method, $this->uri, $this->options];
+            return [$this->method, $this->uri, $this->options, (string)$this->format];
         });
+        $this->configuredUri = $configuredUri;
+        $this->resolvedUri = $prepared[1];
+        $this->uri = $this->resolvedUri;
+
+        return $prepared;
+    }
+
+    private function getConfiguredUri()
+    {
+        // Expose the latest resolved URI on the original request, but resolve
+        // the next send from its configured URI, including any caller edits.
+        return $this->configuredUri !== null && $this->uri === $this->resolvedUri
+            ? $this->configuredUri
+            : $this->uri;
     }
 
     private function withRequestState(callable $operation)
@@ -396,12 +420,14 @@ abstract class Request implements ArrayAccess
         $method = $this->method;
         $uri = $this->uri;
         $options = $this->options;
+        $format = $this->format;
         try {
             return $operation();
         } finally {
             $this->method = $method;
             $this->uri = $uri;
             $this->options = $options;
+            $this->format = $format;
         }
     }
 
@@ -412,6 +438,11 @@ abstract class Request implements ArrayAccess
      * @throws Exception
      */
     public static function createClient(Request $request = null)
+    {
+        return self::createResponseClient($request);
+    }
+
+    private static function createResponseClient(Request $request = null, $format = null)
     {
         if (AlibabaCloud::hasMock()) {
             $stack = HandlerStack::create(AlibabaCloud::getMock());
@@ -430,9 +461,17 @@ abstract class Request implements ArrayAccess
             ));
         }
 
-        $stack->push(Middleware::mapResponse(static function (ResponseInterface $response) use ($request) {
-            return new Result($response, $request);
-        }));
+        $stack->push(static function (callable $handler) use ($request, $format) {
+            return static function (RequestInterface $outgoing, array $options) use ($handler, $request, $format) {
+                $uri = $outgoing->getUri();
+                $responseFormat = $format === null && $request !== null ? (string)$request->format : $format;
+                return $handler($outgoing, $options)->then(
+                    static function (ResponseInterface $response) use ($request, $responseFormat, $uri) {
+                        return new Result($response, $request, $responseFormat, $uri);
+                    }
+                );
+            };
+        });
 
         self::$config['handler'] = $stack;
 
@@ -443,13 +482,13 @@ abstract class Request implements ArrayAccess
      * @throws ClientException
      * @throws Exception
      */
-    private function response($method, $uri, array $options)
+    private function response($method, $uri, array $options, $format)
     {
         try {
-            return self::createClient($this)->request($method, (string)$uri, $options);
+            return self::createResponseClient($this, $format)->request($method, (string)$uri, $options);
         } catch (GuzzleException $exception) {
             if ($this->shouldClientRetry($exception)) {
-                return $this->response($method, $uri, $options);
+                return $this->response($method, $uri, $options, $format);
             }
             throw new ClientException(
                 $exception->getMessage(),

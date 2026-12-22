@@ -9,6 +9,7 @@ use IteratorAggregate;
 use InvalidArgumentException;
 use GuzzleHttp\Psr7\Response;
 use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\UriInterface;
 use AlibabaCloud\Client\Request\Request;
 use AlibabaCloud\Client\Traits\HasDataTrait;
 
@@ -31,13 +32,24 @@ class Result extends Response implements ArrayAccess, IteratorAggregate, Countab
     protected $request;
 
     /**
+     * @var UriInterface|null
+     */
+    private $requestUri;
+
+    /**
      * Result constructor.
      *
      * @param ResponseInterface $response
      * @param Request           $request
+     * @param string|null       $format     Response format selected for this send.
+     * @param UriInterface|null $requestUri URI captured by the HTTP middleware.
      */
-    public function __construct(ResponseInterface $response, Request $request = null)
-    {
+    public function __construct(
+        ResponseInterface $response,
+        Request $request = null,
+        $format = null,
+        UriInterface $requestUri = null
+    ) {
         parent::__construct(
             $response->getStatusCode(),
             $response->getHeaders(),
@@ -47,15 +59,19 @@ class Result extends Response implements ArrayAccess, IteratorAggregate, Countab
         );
 
         $this->request = $request;
+        $this->requestUri = $requestUri === null && $request !== null ? $request->uri : $requestUri;
+        if ($format === null) {
+            $format = $request === null ? 'JSON' : $request->format;
+        }
 
-        $this->resolveData();
+        $this->resolveData($format);
     }
 
-    private function resolveData()
+    private function resolveData($format)
     {
         $content = $this->getBody()->getContents();
 
-        switch ($this->getRequestFormat()) {
+        switch (\strtoupper((string)$format)) {
             case 'JSON':
                 $result_data = $this->jsonToArray($content);
                 break;
@@ -74,16 +90,6 @@ class Result extends Response implements ArrayAccess, IteratorAggregate, Countab
         }
 
         $this->dot($result_data);
-    }
-
-    /**
-     * @return string
-     */
-    private function getRequestFormat()
-    {
-        return ($this->request instanceof Request)
-            ? \strtoupper($this->request->format)
-            : 'JSON';
     }
 
     /**
@@ -128,6 +134,16 @@ class Result extends Response implements ArrayAccess, IteratorAggregate, Countab
     public function getRequest()
     {
         return $this->request;
+    }
+
+    /**
+     * The URI sent for this response, even if the request object is reused.
+     *
+     * @return UriInterface|null
+     */
+    public function getRequestUri()
+    {
+        return $this->requestUri;
     }
 
     /**

@@ -356,6 +356,76 @@ class ModernSignatureTest extends TestCase
         }
     }
 
+    public function testOverlappingAsyncRoaRequestsKeepTheirOwnResponseFormatAndUri()
+    {
+        $client = AlibabaCloud::accessKeyClient('fixture-key', 'fixture-secret')
+            ->regionId('test-region-1')->name('async-response-format');
+        try {
+            foreach (['v3', 'v4'] as $version) {
+                $client->setSignatureVersion($version);
+                $request = AlibabaCloud::roa()->client('async-response-format')->product('FixtureProduct')
+                    ->version('2023-01-01')->action('FixtureAction')->host('fixture.example.test')
+                    ->pathPattern('/fixtures/[name]');
+                AlibabaCloud::mockResponse(200, ['Content-Type' => 'application/json'], ['RequestId' => 'in-flight-json']);
+                AlibabaCloud::mockResponse(200, ['Content-Type' => 'application/xml'], '<Result><RequestId>next-xml</RequestId></Result>');
+                try {
+                    $json = $request->format('JSON')->pathParameter('name', 'json')->requestAsync();
+                    $jsonSent = AlibabaCloud::getMock()->getLastRequest();
+                    $xml = $request->format('XML')->pathParameter('name', 'xml')->requestAsync();
+                    $xmlSent = AlibabaCloud::getMock()->getLastRequest();
+                    self::assertSame('application/json', $jsonSent->getHeaderLine('Accept'));
+                    self::assertSame('application/xml', $xmlSent->getHeaderLine('Accept'));
+                    $xmlResult = $xml->wait();
+                    $jsonResult = $json->wait();
+                    self::assertSame('in-flight-json', $jsonResult->RequestId);
+                    self::assertSame('next-xml', $xmlResult->RequestId);
+                    self::assertSame($request, $jsonResult->getRequest());
+                    self::assertSame($request, $xmlResult->getRequest());
+                    self::assertSame((string)$jsonSent->getUri(), (string)$jsonResult->getRequestUri());
+                    self::assertSame((string)$xmlSent->getUri(), (string)$xmlResult->getRequestUri());
+                    self::assertSame('/fixtures/xml', $request->uri->getPath());
+                } finally {
+                    AlibabaCloud::cancelMock();
+                }
+            }
+        } finally {
+            AlibabaCloud::del('async-response-format');
+        }
+    }
+
+    public function testLegacyRoaResultExposesTheSentPathAndKeepsUriPerResponse()
+    {
+        $client = AlibabaCloud::accessKeyClient('fixture-key', 'fixture-secret')
+            ->regionId('test-region-1')->name('legacy-response-uri');
+        $request = AlibabaCloud::roa()->client('legacy-response-uri')->product('FixtureProduct')
+            ->version('2023-01-01')->pathPattern('/fixtures/[name]');
+        $request->endpointMap = ['test-region-1' => 'one.example.test', 'test-region-2' => 'two.example.test'];
+        try {
+            self::assertSame('v1', $client->getSignatureVersion());
+            AlibabaCloud::mockResponse();
+            AlibabaCloud::mockResponse();
+            $request->pathParameter('name', 'item');
+            $first = $request->request();
+            $firstSent = AlibabaCloud::getMock()->getLastRequest();
+            self::assertSame($request, $first->getRequest());
+            self::assertSame('/fixtures/item', $firstSent->getUri()->getPath());
+            self::assertSame($firstSent->getUri()->getPath(), $first->getRequest()->uri->getPath());
+
+            $client->regionId('test-region-2');
+            $request->scheme('https')->pathParameter('name', 'next');
+            $second = $request->request();
+            $secondSent = AlibabaCloud::getMock()->getLastRequest();
+            self::assertSame('one.example.test', $firstSent->getUri()->getHost());
+            self::assertSame('two.example.test', $secondSent->getUri()->getHost());
+            self::assertSame('/fixtures/next', $second->getRequest()->uri->getPath());
+            self::assertSame((string)$firstSent->getUri(), (string)$first->getRequestUri());
+            self::assertSame((string)$secondSent->getUri(), (string)$second->getRequestUri());
+        } finally {
+            AlibabaCloud::cancelMock();
+            AlibabaCloud::del('legacy-response-uri');
+        }
+    }
+
     private function sendAndCapture($request, $async = false)
     {
         AlibabaCloud::mockResponse();
