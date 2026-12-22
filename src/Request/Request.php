@@ -317,7 +317,7 @@ abstract class Request implements ArrayAccess
      */
     public function resolveOption()
     {
-        $signatureVersion = $this->getSysSignatureVersion() ?: $this->httpClient()->getSignatureVersion();
+        $signatureVersion = $this->getSysSignatureVersion() ?: $this->httpClient()->getSysSignatureVersion();
         if ($signatureVersion === 'v3' || $signatureVersion === 'v4') {
             $this->mergeOptionsIntoClient();
             $this->cleanQuery();

@@ -4,7 +4,7 @@ Existing clients keep `v1`, the existing RPC/ROA signing protocol and their exis
 
 ```php
 // On an existing client registered with AlibabaCloud:
-$client->setSignatureVersion('v4'); // or 'v3'
+$client->setSysSignatureVersion('v4'); // or 'v3'
 
 $request = AlibabaCloud::rpc()
     ->product('Ecs') // preserve the original product-code case
@@ -20,7 +20,7 @@ $client->setSysEndpointSuffix('example.test');
 
 Both clients and requests expose the system endpoint suffix through `setSysEndpointSuffix()` and `getSysEndpointSuffix()`. The request setting takes precedence over the client setting. The existing request `endpointSuffix()` option is an endpoint-routing rule and retains its original meaning.
 
-Request system settings use the `Sys` prefix so the existing `withSignatureVersion()` / `getSignatureVersion()` business parameter methods retain their meaning.
+Clients and requests use `setSysSignatureVersion()` and `getSysSignatureVersion()` for signing configuration. A request setting takes precedence over the client setting. Product request methods such as `withSignatureVersion()` and `getSignatureVersion()` access API parameters.
 
 `json`, `form_params`, raw `body` and multipart options are serialized before signing, including options inherited from the client. The resulting bytes, content type and Content-MD5 are passed to Guzzle unchanged. This does not change the old protocol's existing POST parameter placement. No extra signing algorithm parameter or SHA1 fallback is introduced.
 
