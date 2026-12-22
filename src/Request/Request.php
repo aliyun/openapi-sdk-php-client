@@ -45,7 +45,6 @@ abstract class Request implements ArrayAccess
     use DeprecatedTrait;
     use HttpTrait;
     use \AlibabaCloud\Client\Traits\SignatureVersionTrait;
-    private $preparedRequest;
     use RegionTrait;
     use ClientTrait;
     use AcsTrait;
@@ -311,21 +310,16 @@ abstract class Request implements ArrayAccess
      */
     public function resolveOption()
     {
-        $this->preparedRequest = null;
         $signatureVersion = $this->getSysSignatureVersion() ?: $this->httpClient()->getSignatureVersion();
         if ($signatureVersion === 'v3' || $signatureVersion === 'v4') {
-            // Keep the caller's options available for the next send. Guzzle and
-            // the result both use this attempt's URI, headers, and body.
-            $prepared = clone $this;
-            $prepared->mergeOptionsIntoClient();
-            $prepared->cleanQuery();
-            $prepared->cleanFormParams();
-            $prepared->resolveHost();
-            $prepared->options['headers']['User-Agent'] = UserAgent::toString($this->userAgent);
-            \AlibabaCloud\Client\Signature\ModernSignature::apply($prepared, $signatureVersion, $prepared->credential());
+            $this->mergeOptionsIntoClient();
+            $this->cleanQuery();
+            $this->cleanFormParams();
+            $this->resolveHost();
+            $this->options['headers']['User-Agent'] = UserAgent::toString($this->userAgent);
+            \AlibabaCloud\Client\Signature\ModernSignature::apply($this, $signatureVersion, $this->credential());
             // A Guzzle query option would replace the query in the signed URI.
-            unset($prepared->options['query']);
-            $this->preparedRequest = $prepared;
+            unset($this->options['query']);
             return;
         }
 
@@ -358,8 +352,7 @@ abstract class Request implements ArrayAccess
      */
     public function request()
     {
-        $this->resolveOption();
-        $result = $this->response();
+        $result = $this->response($this->prepareRequest());
 
         if ($this->shouldServerRetry($result)) {
             return $this->request();
@@ -378,13 +371,21 @@ abstract class Request implements ArrayAccess
      */
     public function requestAsync()
     {
-        $this->resolveOption();
-        $request = $this->preparedRequest ?: $this;
+        $request = $this->prepareRequest();
         return self::createClient($request)->requestAsync(
             $request->method,
             (string)$request->uri,
             $request->options
         );
+    }
+
+    private function prepareRequest()
+    {
+        // Both protocols generate per-send parameters. V1 additionally moves
+        // the RPC query into the POST/PUT form, so it needs a fresh copy too.
+        $request = clone $this;
+        $request->resolveOption();
+        return $request;
     }
 
     /**
@@ -425,10 +426,9 @@ abstract class Request implements ArrayAccess
      * @throws ClientException
      * @throws Exception
      */
-    private function response()
+    private function response(Request $request)
     {
         try {
-            $request = $this->preparedRequest ?: $this;
             return self::createClient($request)->request(
                 $request->method,
                 (string)$request->uri,
@@ -436,7 +436,7 @@ abstract class Request implements ArrayAccess
             );
         } catch (GuzzleException $exception) {
             if ($this->shouldClientRetry($exception)) {
-                return $this->response();
+                return $this->response($request);
             }
             throw new ClientException(
                 $exception->getMessage(),

@@ -277,6 +277,55 @@ class ModernSignatureTest extends TestCase
         }
     }
 
+    public function testRpcRequestCanSwitchFromLegacyToV4AndBack()
+    {
+        AlibabaCloud::accessKeyClient('old-key', 'fixture-secret')->regionId('old-region')->name('legacy-reuse');
+        AlibabaCloud::accessKeyClient('new-key', 'fixture-secret')->regionId('new-region')
+            ->setSignatureVersion('v4')->name('modern-reuse');
+        try {
+            foreach (['GET', 'POST'] as $method) {
+                foreach ([false, true] as $async) {
+                    $request = AlibabaCloud::rpc()->method($method)->product('FixtureProduct')
+                        ->version('2023-01-01')->action('FixtureAction')->host('fixture.example.test')
+                        ->options(['query' => ['Filter' => 'fixture-filter']]);
+                    if ($method === 'POST') {
+                        $request->options(['form_params' => ['Value' => 'fixture-value']]);
+                    }
+                    foreach (['legacy-reuse', 'modern-reuse', 'legacy-reuse'] as $clientName) {
+                        $sent = $this->sendAndCapture($request->client($clientName), $async);
+                        parse_str($sent->getUri()->getQuery(), $query);
+                        parse_str((string)$sent->getBody(), $form);
+
+                        if ($clientName === 'modern-reuse') {
+                            self::assertSame(['Filter' => 'fixture-filter', 'RegionId' => 'new-region'], $query);
+                            self::assertSame($method === 'POST' ? ['Value' => 'fixture-value'] : [], $form);
+                            $authorization = $sent->getHeaderLine('Authorization');
+                            self::assertStringStartsWith('ACS4-HMAC-SHA256 Credential=new-key/', $authorization);
+                            self::assertNotFalse(strpos($authorization, '/new-region/FixtureProduct/aliyun_v4_request'));
+                        } else {
+                            $signed = $method === 'POST' ? $form : $query;
+                            self::assertSame('old-region', $signed['RegionId']);
+                            self::assertSame('old-key', $signed['AccessKeyId']);
+                            self::assertSame('fixture-filter', $signed['Filter']);
+                            self::assertNotEmpty($signed['Signature']);
+                            self::assertFalse($sent->hasHeader('Authorization'));
+                            if ($method === 'POST') {
+                                self::assertSame([], $query);
+                                self::assertSame('fixture-value', $form['Value']);
+                            } else {
+                                self::assertSame([], $form);
+                            }
+                        }
+                    }
+                    self::assertSame(['Filter' => 'fixture-filter'], $request->options['query']);
+                }
+            }
+        } finally {
+            AlibabaCloud::del('legacy-reuse');
+            AlibabaCloud::del('modern-reuse');
+        }
+    }
+
     private function sendAndCapture($request, $async = false)
     {
         AlibabaCloud::mockResponse();
