@@ -44,6 +44,7 @@ trait AcsTrait
      * @var string
      */
     public $endpointType = 'openAPI';
+    private $endpointSource = 'u';
 
     /**
      * @var string|null
@@ -165,6 +166,7 @@ trait AcsTrait
     {
         // Return if specified
         if ($this->uri->getHost() !== 'localhost') {
+            $this->endpointSource = 'p';
             return;
         }
 
@@ -194,6 +196,7 @@ trait AcsTrait
     private function resolveHostWays(&$host, $region_id)
     {
         $host = AlibabaCloud::resolveHostByStatic($this->product, $region_id);
+        $this->endpointSource = $host ? 'p' : 'l';
 
         // 1. Find host by map.
         if (!$host && $this->network === 'public' && isset($this->endpointMap[$region_id])) {
@@ -229,6 +232,7 @@ trait AcsTrait
         // 4. Find in the Location service.
         if (!$host && $this->serviceCode) {
             $host = LocationService::resolveHost($this);
+            $this->endpointSource = 's';
         }
     }
 

@@ -101,7 +101,9 @@ class CredentialsProvider
             $accessKeySecret = \AlibabaCloud\Client\envNotEmpty('ALIBABA_CLOUD_ACCESS_KEY_SECRET');
 
             if ($accessKeyId && $accessKeySecret) {
-                AlibabaCloud::accessKeyClient($accessKeyId, $accessKeySecret)->asDefaultClient();
+                $client = AlibabaCloud::accessKeyClient($accessKeyId, $accessKeySecret);
+                $client->sdkCredentialSource('e');
+                $client->asDefaultClient();
             }
         };
     }

@@ -20,6 +20,27 @@ class UserAgent
      */
     private static $userAgent = [];
 
+    /** @internal Build the wire header without changing the public legacy formatter. */
+    public static function forRequest(Request $request, array $append, $async, $endpoint, $credential)
+    {
+        $client = $request->httpClient();
+        $path = UserAgentInsights::path($client, $credential);
+        $raw = [];
+        foreach ([$client->options, $request->options] as $options) {
+            if (isset($options['headers'])) {
+                foreach ($options['headers'] as $name => $value) {
+                    if (strcasecmp($name, 'User-Agent') === 0) {
+                        $raw = [$value];
+                        unset($request->options['headers'][$name]);
+                    }
+                }
+            }
+        }
+        return UserAgentInsights::format($request, $async, $path, $endpoint, [
+            self::clean(self::$userAgent), self::clean($append)
+        ], $raw);
+    }
+
     /**
      * @var array
      */

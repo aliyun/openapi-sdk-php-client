@@ -323,14 +323,18 @@ abstract class Request implements ArrayAccess
             $this->cleanQuery();
             $this->cleanFormParams();
             $this->resolveHost();
-            $this->options['headers']['User-Agent'] = UserAgent::toString($this->userAgent);
+            if (!$this->signingAttempt) {
+                $this->options['headers']['User-Agent'] = UserAgent::toString($this->userAgent);
+            }
             \AlibabaCloud\Client\Signature\ModernSignature::apply($this, $signatureVersion, $this->credential());
             // A Guzzle query option would replace the query in the signed URI.
             unset($this->options['query']);
             return;
         }
 
-        $this->options['headers']['User-Agent'] = UserAgent::toString($this->userAgent);
+        if (!$this->signingAttempt) {
+            $this->options['headers']['User-Agent'] = UserAgent::toString($this->userAgent);
+        }
 
         $this->cleanQuery();
         $this->cleanFormParams();
@@ -386,17 +390,32 @@ abstract class Request implements ArrayAccess
      */
     public function requestAsync()
     {
-        list($method, $uri, $options, $format) = $this->prepareRequest();
+        list($method, $uri, $options, $format) = $this->prepareRequest('y');
         return self::createResponseClient($this, $format)->requestAsync($method, (string)$uri, $options);
     }
 
-    private function prepareRequest()
+    private function prepareRequest($async = 'n')
     {
         $configuredUri = $this->getConfiguredUri();
-        $prepared = $this->withRequestState(function () use ($configuredUri) {
+        $prepared = $this->withRequestState(function () use ($configuredUri, $async) {
             // A product SDK or application subclass may implement the resolver.
             $this->uri = $configuredUri;
-            $this->resolveOption();
+            $this->signingAttempt = true;
+            $this->signingCredential = null;
+            $this->endpointSource = 'u';
+            try {
+                $this->resolveOption();
+                $this->options['headers']['User-Agent'] = UserAgent::forRequest(
+                    $this,
+                    $this->userAgent,
+                    $async,
+                    $this->endpointSource,
+                    $this->signingCredential
+                );
+            } finally {
+                $this->signingCredential = null;
+                $this->signingAttempt = false;
+            }
             return [$this->method, $this->uri, $this->options, (string)$this->format];
         });
         $this->configuredUri = $configuredUri;

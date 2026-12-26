@@ -34,6 +34,16 @@ class Client
      * @var CredentialsInterface|AccessKeyCredential|BearerTokenCredential|StsCredential|EcsRamRoleCredential|RamRoleArnCredential|RsaKeyPairCredential
      */
     private $credential;
+    private $sdkCredentialSource = 'p';
+
+    /** @internal Record only a known input source, never any credential material. */
+    public function sdkCredentialSource($source = null)
+    {
+        if ($source === 'e' || $source === 's') {
+            $this->sdkCredentialSource = $source;
+        }
+        return $this->sdkCredentialSource;
+    }
 
     /**
      * @var SignatureInterface

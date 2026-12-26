@@ -192,7 +192,7 @@ class UserAgentTest extends TestCase
         $request = new RpcRequest();
         $request->appendUserAgent('cmp', 'fit2cloud');
 
-        self::assertStringEndsWith('cli/1.0.0 cmp/fit2cloud', self::sendAndGetUserAgent($request));
+        self::assertStringEndsWith('acuc/0.1 (cli/1.0.0 cmp/fit2cloud)', self::sendAndGetUserAgent($request));
         self::assertStringEndsWith('cli/1.0.0', UserAgent::toString());
     }
 
@@ -209,7 +209,7 @@ class UserAgentTest extends TestCase
         ]);
 
         self::assertStringEndsWith(
-            'cli/1.0.0 Append/1.0.0 Append2/2.0.0',
+            'acuc/0.1 (cli/1.0.0 Append/1.0.0 Append2/2.0.0)',
             self::sendAndGetUserAgent($request)
         );
         self::assertStringEndsWith('cli/1.0.0', UserAgent::toString());
@@ -228,7 +228,7 @@ class UserAgentTest extends TestCase
         ]);
 
         self::assertStringEndsWith(
-            'cli/2.0.0 Append/1.0.0',
+            'acuc/0.1 (cli/2.0.0 Append/1.0.0)',
             self::sendAndGetUserAgent($request)
         );
         self::assertStringEndsWith('cli/1.0.0', UserAgent::toString());
