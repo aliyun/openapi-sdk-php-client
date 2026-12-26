@@ -192,13 +192,7 @@ class UserAgentTest extends TestCase
         $request = new RpcRequest();
         $request->appendUserAgent('cmp', 'fit2cloud');
 
-        // Execution request to get UA information, expected exception.
-        try {
-            $request->request();
-        } catch (\Exception $exception) {
-        }
-
-        self::assertStringEndsWith('cli/1.0.0 cmp/fit2cloud', $request->options['headers']['User-Agent']);
+        self::assertStringEndsWith('acuc/0.1 (cli/1.0.0 cmp/fit2cloud)', self::sendAndGetUserAgent($request));
         self::assertStringEndsWith('cli/1.0.0', UserAgent::toString());
     }
 
@@ -214,15 +208,9 @@ class UserAgentTest extends TestCase
             'Append2' => '2.0.0',
         ]);
 
-        // Execution request to get UA information, expected exception.
-        try {
-            $request->request();
-        } catch (\Exception $exception) {
-        }
-
         self::assertStringEndsWith(
-            'cli/1.0.0 Append/1.0.0 Append2/2.0.0',
-            $request->options['headers']['User-Agent']
+            'acuc/0.1 (cli/1.0.0 Append/1.0.0 Append2/2.0.0)',
+            self::sendAndGetUserAgent($request)
         );
         self::assertStringEndsWith('cli/1.0.0', UserAgent::toString());
     }
@@ -239,15 +227,9 @@ class UserAgentTest extends TestCase
             'cli' => '2.0.0',
         ]);
 
-        // Execution request to get UA information, expected exception.
-        try {
-            $request->request();
-        } catch (\Exception $exception) {
-        }
-
         self::assertStringEndsWith(
-            'cli/2.0.0 Append/1.0.0',
-            $request->options['headers']['User-Agent']
+            'acuc/0.1 (cli/2.0.0 Append/1.0.0)',
+            self::sendAndGetUserAgent($request)
         );
         self::assertStringEndsWith('cli/1.0.0', UserAgent::toString());
     }
@@ -259,6 +241,21 @@ class UserAgentTest extends TestCase
         ]);
 
         self::assertStringEndsWith('Append', UserAgent::toString());
+    }
+
+    private static function sendAndGetUserAgent(RpcRequest $request)
+    {
+        AlibabaCloud::accessKeyClient('fixture-key', 'fixture-secret')
+            ->regionId('test-region-1')->name('user-agent-test');
+        $request->client('user-agent-test')->product('FixtureProduct')->host('fixture.example.test')
+            ->version('2023-01-01')->action('FixtureAction');
+        AlibabaCloud::mockResponse();
+        try {
+            $request->request();
+            return AlibabaCloud::getMock()->getLastRequest()->getHeaderLine('User-Agent');
+        } finally {
+            AlibabaCloud::cancelMock();
+        }
     }
 
 }

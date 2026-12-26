@@ -24,8 +24,8 @@ class RequestDebugTest extends TestCase
         // Setup
         $nameClient      = 'name';
         $regionId        = \AlibabaCloud\Client\env('REGION_ID', 'cn-hangzhou');
-        $accessKeyId     = \getenv('ACCESS_KEY_ID');
-        $accessKeySecret = \getenv('ACCESS_KEY_SECRET');
+        $accessKeyId     = 'fixture-ACCESS_KEY_ID';
+        $accessKeySecret = 'fixture-ACCESS_KEY_SECRET';
         putenv('DEBUG=sdk');
 
         // Test
@@ -36,6 +36,7 @@ class RequestDebugTest extends TestCase
         $request = (new DescribeRegionsRequest())->client($nameClient)
                                                  ->connectTimeout(25)
                                                  ->timeout(30);
+        AlibabaCloud::mockResponse(200, [], ['RequestId' => 'fixture']);
         $request->request();
 
         // Assert
@@ -52,8 +53,8 @@ class RequestDebugTest extends TestCase
         // Setup
         $nameClient      = 'name';
         $regionId        = \AlibabaCloud\Client\env('REGION_ID', 'cn-hangzhou');
-        $accessKeyId     = \getenv('ACCESS_KEY_ID');
-        $accessKeySecret = \getenv('ACCESS_KEY_SECRET');
+        $accessKeyId     = 'fixture-ACCESS_KEY_ID';
+        $accessKeySecret = 'fixture-ACCESS_KEY_SECRET';
         putenv('DEBUG=false');
 
         // Test
@@ -66,9 +67,17 @@ class RequestDebugTest extends TestCase
                                                  ->debug(true)
                                                  ->connectTimeout(25)
                                                  ->timeout(30);
+        AlibabaCloud::mockResponse(200, [], ['RequestId' => 'fixture']);
         $request->request();
 
         self::assertArrayHasKey('debug', $request->options);
         self::assertTrue($request->options['debug']);
+    }
+
+    /** @after */
+    protected function clearResponses()
+    {
+        putenv('DEBUG');
+        AlibabaCloud::cancelMock();
     }
 }

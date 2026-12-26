@@ -4,8 +4,6 @@ namespace AlibabaCloud\Client\Tests\Feature\Request;
 
 use PHPUnit\Framework\TestCase;
 use AlibabaCloud\Client\AlibabaCloud;
-use AlibabaCloud\Client\Exception\ServerException;
-use AlibabaCloud\Client\Exception\ClientException;
 use AlibabaCloud\Client\Tests\Mock\Services\Nlp\NlpRequest;
 
 /**
@@ -15,111 +13,105 @@ use AlibabaCloud\Client\Tests\Mock\Services\Nlp\NlpRequest;
  */
 class RoaRequestTest extends TestCase
 {
-    /**
-     * @throws ClientException
-     */
+    const CLIENT_NAME = 'feature-common-roa-client';
+
     public function testRoa()
     {
-        // Setup
-        $clusterId = \time();
+        AlibabaCloud::accessKeyClient('fixture-key', 'fixture-secret')
+            ->regionId('cn-hangzhou')
+            ->name(self::CLIENT_NAME);
+        AlibabaCloud::mockResponse(200, [], ['services' => ['fixture-service']]);
 
-        // Test
         try {
-            AlibabaCloud::accessKeyClient(
-                getenv('ACCESS_KEY_ID'),
-                getenv('ACCESS_KEY_SECRET')
-            )->asDefaultClient()->regionId('cn-hangzhou');
-
             $result = AlibabaCloud::roa()
+                ->client(self::CLIENT_NAME)
+                ->host('cs.example.test')
                 ->pathPattern('/clusters/[ClusterId]/services')
                 ->method('GET')
                 ->product('CS')
                 ->version('2015-12-15')
                 ->action('DescribeClusterServices')
-                ->pathParameter('ClusterId', $clusterId)
-                ->connectTimeout(25)
-                ->timeout(30)
+                ->pathParameter('ClusterId', 'fixture-cluster')
                 ->request();
 
-            self::assertNotEmpty($result->toArray());
-        } catch (ServerException $e) {
-            self::assertEquals(
-                "cluster ($clusterId) not found in our records",
-                $e->getErrorMessage()
-            );
+            $sent = AlibabaCloud::getMock()->getLastRequest();
+            self::assertSame('GET', $sent->getMethod());
+            self::assertSame('/clusters/fixture-cluster/services', $sent->getUri()->getPath());
+            self::assertSame(['fixture-service'], $result['services']);
+        } finally {
+            AlibabaCloud::cancelMock();
+            AlibabaCloud::del(self::CLIENT_NAME);
         }
     }
 
-    /**
-     * @throws ClientException
-     * @throws ServerException
-     */
     public function testRoaContent()
     {
-        $this->expectException(ServerException::class);
-        $reg = '/InvalidAction.NotFound: Specified api is not found, please check your url and method./';
-        if (method_exists($this, 'expectExceptionMessageMatches')) {
-            $this->expectExceptionMessageMatches($reg);
-        } elseif (method_exists($this, 'expectExceptionMessageRegExp')) {
-            $this->expectExceptionMessageRegExp($reg);
-        }
-        AlibabaCloud::accessKeyClient(
-            \getenv('ACCESS_KEY_ID'),
-            \getenv('ACCESS_KEY_SECRET')
-        )->name('content')->regionId('cn-shanghai');
-
-        $request = new NlpRequest();
-        $request->pathParameter('Domain', 'general');
-        $request->jsonBody([
-            'lang' => 'ZH',
-            'text' => 'Iphone专用数据线'
-        ]);
-
-        $result = $request->client('content')
-            ->connectTimeout(25)
-            ->timeout(30)
-            ->request();
-        self::assertEquals('Iphone', $result['data'][0]['word']);
-    }
-
-    /**
-     * @throws ClientException
-     * @throws ServerException
-     */
-    public function testSearchImage()
-    {
-        AlibabaCloud::accessKeyClient(
-            \getenv('ACCESS_KEY_ID'),
-            \getenv('ACCESS_KEY_SECRET')
-        )->regionId('cn-shanghai')->name('im');
-
-        $request = AlibabaCloud::roa()
-            ->connectTimeout(40)
-            ->timeout(50)
-            ->client('im')
-            ->product('ImageSearch')
-            ->version('2019-03-25')
-            ->method('POST')
-            ->action('SearchImage')
-            ->pathPattern('/v2/image/search')
-            ->accept('application/json')
-            ->contentType('application/x-www-form-urlencoded; charset=UTF-8');
-
-        $content = file_get_contents(__DIR__ . '/ImageSearch.jpg');
+        AlibabaCloud::accessKeyClient('fixture-key', 'fixture-secret')
+            ->regionId('cn-shanghai')
+            ->name(self::CLIENT_NAME);
+        AlibabaCloud::mockResponse(200, [], ['data' => [['word' => 'fixture']]]);
 
         try {
-            $result = $request->options([
-                'form_params' => [
-                    'InstanceName' => getenv('IMAGE_SEARCH_INSTANCE_NAME'),
-                    'PicContent'   => base64_encode($content),
-                    'Start'        => 0,
-                    'Num'          => 10
-                ]
-            ])
+            $body = ['lang' => 'ZH', 'text' => '签名测试'];
+            $result = (new NlpRequest())
+                ->client(self::CLIENT_NAME)
+                ->host('nlp.example.test')
+                ->pathParameter('Domain', 'general')
+                ->jsonBody($body)
                 ->request();
-            self::assertArrayHasKey('Actions', $result);
-        } catch (ServerException $e) {
-            self::assertEquals(400, $e->getCode());
+
+            $sent = AlibabaCloud::getMock()->getLastRequest();
+            self::assertSame('POST', $sent->getMethod());
+            self::assertSame('/nlp/api/wordsegment/general', $sent->getUri()->getPath());
+            self::assertSame($body, json_decode((string)$sent->getBody(), true));
+            self::assertSame('fixture', $result['data'][0]['word']);
+        } finally {
+            AlibabaCloud::cancelMock();
+            AlibabaCloud::del(self::CLIENT_NAME);
+        }
+    }
+
+    public function testSearchImage()
+    {
+        AlibabaCloud::accessKeyClient('fixture-key', 'fixture-secret')
+            ->regionId('cn-shanghai')
+            ->name(self::CLIENT_NAME);
+        $actions = [['PicName' => 'fixture.jpg']];
+        AlibabaCloud::mockResponse(200, [], ['Actions' => $actions]);
+
+        try {
+            $content = file_get_contents(__DIR__ . '/ImageSearch.jpg');
+            $result = AlibabaCloud::roa()
+                ->client(self::CLIENT_NAME)
+                ->host('imagesearch.example.test')
+                ->product('ImageSearch')
+                ->version('2019-03-25')
+                ->method('POST')
+                ->action('SearchImage')
+                ->pathPattern('/v2/image/search')
+                ->accept('application/json')
+                ->contentType('application/x-www-form-urlencoded; charset=UTF-8')
+                ->options(['form_params' => [
+                    'InstanceName' => 'fixture-instance',
+                    'PicContent' => base64_encode($content),
+                    'Start' => 0,
+                    'Num' => 10,
+                ]])
+                ->request();
+
+            $sent = AlibabaCloud::getMock()->getLastRequest();
+            parse_str((string)$sent->getBody(), $form);
+            self::assertSame('POST', $sent->getMethod());
+            self::assertSame('/v2/image/search', $sent->getUri()->getPath());
+            self::assertSame('application/x-www-form-urlencoded; charset=UTF-8', $sent->getHeaderLine('Content-Type'));
+            self::assertSame('fixture-instance', $form['InstanceName']);
+            self::assertSame('0', $form['Start']);
+            self::assertSame('10', $form['Num']);
+            self::assertSame($content, base64_decode($form['PicContent'], true));
+            self::assertSame($actions, $result['Actions']);
+        } finally {
+            AlibabaCloud::cancelMock();
+            AlibabaCloud::del(self::CLIENT_NAME);
         }
     }
 }

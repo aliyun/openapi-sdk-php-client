@@ -4,7 +4,6 @@ namespace AlibabaCloud\Client\Tests\Feature\Credentials;
 
 use PHPUnit\Framework\TestCase;
 use AlibabaCloud\Client\AlibabaCloud;
-use AlibabaCloud\Client\Exception\ServerException;
 use AlibabaCloud\Client\Exception\ClientException;
 use AlibabaCloud\Client\Tests\Mock\Services\Ecs\DescribeAccessPointsRequest;
 
@@ -28,10 +27,17 @@ class RamRoleArnCredentialTest extends TestCase
     protected function initialize()
     {
         parent::setUp();
+        AlibabaCloud::mockResponse(200, [], ['Credentials' => [
+            'AccessKeyId' => 'temporary-id',
+            'AccessKeySecret' => 'temporary-secret',
+            'SecurityToken' => 'temporary-token',
+            'Expiration' => '2099-01-01T00:00:00Z',
+        ]]);
+        AlibabaCloud::mockResponse(200, [], ['AccessPointSet' => []]);
         $regionId = 'cn-hangzhou';
-        $accessKeyId = \getenv('ACCESS_KEY_ID');
-        $accessKeySecret = \getenv('ACCESS_KEY_SECRET');
-        $roleArn = 'acs:ram::1325847523475998:role/ecsramroletest';
+        $accessKeyId = 'fixture-ACCESS_KEY_ID';
+        $accessKeySecret = 'fixture-ACCESS_KEY_SECRET';
+        $roleArn = 'acs:ram::123:role/test';
         $roleSessionName = 'role_session_name';
         $policy = '{
     "Version": "1",
@@ -74,6 +80,7 @@ class RamRoleArnCredentialTest extends TestCase
      */
     protected function finalize()
     {
+        AlibabaCloud::cancelMock();
         parent::tearDown();
         AlibabaCloud::del($this->clientName);
     }
@@ -83,21 +90,14 @@ class RamRoleArnCredentialTest extends TestCase
      */
     public function testEcs()
     {
-        
-        try {
-            $result = (new DescribeAccessPointsRequest())
-                ->client($this->clientName)
-                ->connectTimeout(25)
-                ->timeout(30)
-                ->request();
-            static::assertTrue(isset($result['AccessPointSet']));
-        } catch (ServerException $e) {
-            self::assertEquals(
-                'You are not authorized to do this action. You should be authorized by RAM.',
-                $e->getErrorMessage()
-            );
-        }
-        
+
+        $result = (new DescribeAccessPointsRequest())
+            ->client($this->clientName)
+            ->connectTimeout(25)
+            ->timeout(30)
+            ->request();
+        static::assertTrue(isset($result['AccessPointSet']));
+
     }
 
     /**
@@ -106,9 +106,9 @@ class RamRoleArnCredentialTest extends TestCase
     public function testPolicyAsArray()
     {
         $regionId = 'cn-hangzhou';
-        $accessKeyId = \getenv('ACCESS_KEY_ID');
-        $accessKeySecret = \getenv('ACCESS_KEY_SECRET');
-        $roleArn = 'acs:ram::1325847523475998:role/ecsramroletest';
+        $accessKeyId = 'fixture-array-id';
+        $accessKeySecret = 'fixture-ACCESS_KEY_SECRET';
+        $roleArn = 'acs:ram::123:role/array';
         $roleSessionName = 'role_session_name';
         $policy = [
             'Version' => '1',
@@ -123,19 +123,12 @@ class RamRoleArnCredentialTest extends TestCase
             $roleSessionName,
             $policy
         )->regionId($regionId)->name($this->clientName);
-        try {
-            $result = (new DescribeAccessPointsRequest())
-                ->client($this->clientName)
-                ->connectTimeout(25)
-                ->timeout(30)
-                ->request();
-            static::assertTrue(isset($result['AccessPointSet']));
-        } catch (ServerException $e) {
-            self::assertEquals(
-                'You are not authorized to do this action. You should be authorized by RAM.',
-                $e->getErrorMessage()
-            );
-        }
-        
+        $result = (new DescribeAccessPointsRequest())
+            ->client($this->clientName)
+            ->connectTimeout(25)
+            ->timeout(30)
+            ->request();
+        static::assertTrue(isset($result['AccessPointSet']));
+
     }
 }

@@ -29,6 +29,8 @@ trait ClientTrait
      * @var array
      */
     private static $config = [];
+    private $signingAttempt = false;
+    private $signingCredential;
 
     /**
      * @param array $config
@@ -46,6 +48,17 @@ trait ClientTrait
      * @throws ServerException
      */
     public function credential()
+    {
+        if (!$this->signingAttempt) {
+            return $this->resolveSigningCredential();
+        }
+        if ($this->signingCredential === null) {
+            $this->signingCredential = $this->resolveSigningCredential();
+        }
+        return $this->signingCredential;
+    }
+
+    private function resolveSigningCredential()
     {
         if ($this instanceof AssumeRole || $this instanceof GenerateSessionAccessKey) {
             return $this->httpClient()->getCredential();

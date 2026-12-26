@@ -32,8 +32,8 @@ class AccessKeyCredentialTest extends TestCase
     {
         parent::setUp();
         $regionId = 'cn-hangzhou';
-        $accessKeyId = \getenv('ACCESS_KEY_ID');
-        $accessKeySecret = \getenv('ACCESS_KEY_SECRET');
+        $accessKeyId = 'fixture-ACCESS_KEY_ID';
+        $accessKeySecret = 'fixture-ACCESS_KEY_SECRET';
         AlibabaCloud::accessKeyClient($accessKeyId, $accessKeySecret)
             ->regionId($regionId)
             ->name($this->clientName);
@@ -46,6 +46,7 @@ class AccessKeyCredentialTest extends TestCase
     protected function finalize()
     {
         parent::tearDown();
+        AlibabaCloud::cancelMock();
         AlibabaCloud::del($this->clientName);
     }
 
@@ -56,6 +57,7 @@ class AccessKeyCredentialTest extends TestCase
     public function testEcs()
     {
 
+        AlibabaCloud::mockResponse(200, [], ['AccessPointSet' => []]);
         $result = (new DescribeAccessPointsRequest())
             ->client($this->clientName)
             ->connectTimeout(25)
@@ -73,6 +75,7 @@ class AccessKeyCredentialTest extends TestCase
     public function testDds()
     {
 
+        AlibabaCloud::mockResponse(200, [], ['Regions' => []]);
         $result = (new DescribeRegionsRequest())
             ->client($this->clientName)
             ->connectTimeout(25)
@@ -90,6 +93,7 @@ class AccessKeyCredentialTest extends TestCase
     public function testCdn()
     {
 
+        AlibabaCloud::mockResponse(200, [], ['ChangingChargeType' => []]);
         $result = (new DescribeCdnServiceRequest())
             ->client($this->clientName)
             ->connectTimeout(25)
@@ -107,6 +111,7 @@ class AccessKeyCredentialTest extends TestCase
     public function testVpc()
     {
 
+        AlibabaCloud::mockResponse(200, [], ['Vpcs' => []]);
         $result = (new DescribeVpcsRequest())
             ->client($this->clientName)
             ->connectTimeout(25)

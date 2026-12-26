@@ -26,6 +26,7 @@ use AlibabaCloud\Client\Signature\ShaHmac256WithRsaSignature;
 class Client
 {
     use HttpTrait;
+    use \AlibabaCloud\Client\Traits\SignatureVersionTrait;
     use RegionTrait;
     use ManageTrait;
 
@@ -33,6 +34,16 @@ class Client
      * @var CredentialsInterface|AccessKeyCredential|BearerTokenCredential|StsCredential|EcsRamRoleCredential|RamRoleArnCredential|RsaKeyPairCredential
      */
     private $credential;
+    private $sdkCredentialSource = 'p';
+
+    /** @internal Record only a known input source, never any credential material. */
+    public function sdkCredentialSource($source = null)
+    {
+        if ($source === 'e' || $source === 's') {
+            $this->sdkCredentialSource = $source;
+        }
+        return $this->sdkCredentialSource;
+    }
 
     /**
      * @var SignatureInterface
@@ -47,6 +58,7 @@ class Client
      */
     public function __construct(CredentialsInterface $credential, SignatureInterface $signature)
     {
+        $this->setSysSignatureVersion('v1');
         $this->credential                 = $credential;
         $this->signature                  = $signature;
         $this->options['connect_timeout'] = Request::CONNECT_TIMEOUT;

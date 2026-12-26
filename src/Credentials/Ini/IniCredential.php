@@ -195,6 +195,7 @@ class IniCredential
             $configures     = \array_change_key_case($configures);
             $clientInstance = $this->createClient($clientName, $configures);
             if ($clientInstance instanceof Client) {
+                $clientInstance->sdkCredentialSource('s');
                 self::$hasLoaded[$this->filename][$clientName] = $clientInstance;
                 self::setClientAttributes($configures, $clientInstance);
                 self::setCert($configures, $clientInstance);

@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: [ master ]
 
+permissions:
+  contents: read
+
 jobs:
 
   build:
@@ -17,17 +20,7 @@ jobs:
 
     steps:
     - name: Checkout
-      uses: actions/checkout@v3
-
-    - uses: actions/setup-node@v4
-      with:
-        node-version: 10.x
-
-    - name: Install Proxy
-      run: npm install o_o -g --registry=https://registry.npmmirror.com
-
-    - name: Start Proxy
-      run: o_o &
+      uses: actions/checkout@v4
 
     - name: Setup PHP
       uses: shivammathur/setup-php@v2
@@ -35,9 +28,9 @@ jobs:
         php-version: ${{ matrix.php-versions }}
         extensions: mbstring, intl
         ini-values: post_max_size=256M, max_execution_time=180
-        coverage: xdebug        
+        coverage: xdebug
         tools: php-cs-fixer, phpunit
-    
+
     - name: Validate composer.json and composer.lock
       run: composer validate
 
@@ -46,15 +39,6 @@ jobs:
 
     - name: Run test case
       run: composer test
-      env:
-        REGION_ID: ${{ secrets.REGION_ID }}
-        ACCESS_KEY_ID: ${{ secrets.ACCESS_KEY_ID }}
-        ACCESS_KEY_SECRET: ${{ secrets.ACCESS_KEY_SECRET }}
-        PRIVATE_KEY_LINE_1: ${{ secrets.PRIVATE_KEY_LINE_1 }}
-        PUBLIC_KEY_ID: ${{ secrets.PUBLIC_KEY_ID }}
-        IMAGE_SEARCH_ACCESS_KEY_ID: ${{ secrets.IMAGE_SEARCH_ACCESS_KEY_ID }}
-        IMAGE_SEARCH_ACCESS_KEY_SECRET: ${{ secrets.IMAGE_SEARCH_ACCESS_KEY_SECRET }}
-        IMAGE_SEARCH_INSTANCE_NAME: ${{ secrets.IMAGE_SEARCH_INSTANCE_NAME }}
-    
+
     - name: CodeCov
       run: bash <(curl -s https://codecov.io/bash)

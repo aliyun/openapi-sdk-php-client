@@ -1,0 +1,52 @@
+name: OIDC integration
+
+on:
+  push:
+    branches: ['**']
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  oidc:
+    name: OIDC, AssumeRole and product APIs
+    if: github.repository == 'aliyun/openapi-sdk-php-client' && !github.event.deleted && startsWith(github.ref, 'refs/heads/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      ALIBABA_CLOUD_OIDC_PROVIDER_ARN: ${{ vars.SDK_CI_OIDC_PROVIDER_ARN }}
+      ALIBABA_CLOUD_ROLE_ARN: ${{ vars.SDK_CI_ROLE_ARN }}
+      SDK_CI_TARGET_ROLE_ARN: ${{ vars.SDK_CI_TARGET_ROLE_ARN }}
+      ALIBABA_CLOUD_ROLE_SESSION_NAME: sdk-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          coverage: none
+      - run: composer install --no-interaction --prefer-dist --no-progress --no-scripts
+      - name: Check role configuration
+        run: |
+          test -n "$ALIBABA_CLOUD_OIDC_PROVIDER_ARN"
+          test -n "$ALIBABA_CLOUD_ROLE_ARN"
+          test -n "$SDK_CI_TARGET_ROLE_ARN"
+          test "$SDK_CI_TARGET_ROLE_ARN" != "$ALIBABA_CLOUD_ROLE_ARN"
+      - name: Exchange GitHub identity for temporary credentials
+        uses: aliyun/configure-aliyun-credentials-action@1e5248c8d5d93a8781ac344a68e19a43341e79e6
+        env:
+          TMPDIR: ${{ runner.temp }}
+        with:
+          oidc-provider-arn: ${{ env.ALIBABA_CLOUD_OIDC_PROVIDER_ARN }}
+          role-to-assume: ${{ env.ALIBABA_CLOUD_ROLE_ARN }}
+          role-session-name: ${{ env.ALIBABA_CLOUD_ROLE_SESSION_NAME }}
+          audience: sts.aliyuncs.com
+      - name: Verify role sessions and live product responses
+        run: php tests/Integration/oidc.php
+      - name: Remove temporary token
+        if: always()
+        run: rm -f "$RUNNER_TEMP/token"

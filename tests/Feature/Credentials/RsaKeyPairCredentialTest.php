@@ -30,8 +30,13 @@ class RsaKeyPairCredentialTest extends TestCase
     protected function initialize()
     {
         parent::setUp();
+        AlibabaCloud::mockResponse(403, [], [
+            'Code' => 'InvalidAccessKeyId.NotMatchWithSignatureType',
+            'Message' => 'Invalid signature type',
+            'RequestId' => 'fixture',
+        ]);
         $regionId = 'ap-northeast-1';
-        $publicKeyId = \AlibabaCloud\Client\env('PUBLIC_KEY_ID');
+        $publicKeyId = 'fixture-PUBLIC_KEY_ID';
         $privateKeyFile = VirtualRsaKeyPairCredential::privateKeyFileUrl();
         AlibabaCloud::rsaKeyPairClient($publicKeyId, $privateKeyFile)
             ->regionId($regionId)
@@ -44,6 +49,7 @@ class RsaKeyPairCredentialTest extends TestCase
      */
     protected function finalize()
     {
+        AlibabaCloud::cancelMock();
         parent::tearDown();
         AlibabaCloud::del($this->clientName);
     }
@@ -74,8 +80,8 @@ class RsaKeyPairCredentialTest extends TestCase
      */
     public function testEcsInJapan()
     {
-        
-        
+
+
         $this->expectException(ServerException::class);
         $reg = '/InvalidAccessKeyId.NotMatchWithSignatureType/';
         if (method_exists($this, 'expectExceptionMessageMatches')) {
@@ -107,7 +113,7 @@ class RsaKeyPairCredentialTest extends TestCase
      */
     public function testEcsNotInJapan()
     {
-        
+
         $this->expectException(ServerException::class);
         $reg = '/InvalidAccessKeyId.NotMatchWithSignatureType/';
         if (method_exists($this, 'expectExceptionMessageMatches')) {
